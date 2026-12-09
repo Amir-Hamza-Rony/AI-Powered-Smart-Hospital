@@ -7,10 +7,6 @@ import {
   CalendarClock,
   CheckCircle2,
   Hourglass,
-  LayoutTemplate,
-  MoonStar,
-  Sidebar,
-  UserPlus,
   Users,
   XCircle,
   FileText,
@@ -26,7 +22,6 @@ import {
 } from 'lucide-react'
 import { useRole } from '@/context/RoleContext'
 import { useTheme } from '@/context/ThemeContext'
-import { useHospitalStore } from '@/store/HospitalStore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -35,53 +30,188 @@ import { AppointmentStatusBadge } from '@/components/appointments/AppointmentSta
 import { formatBDT } from '@/data/billing'
 import { AIActivityStatusBadge } from '@/components/ai/AIBadges'
 import { listAIInsights, listNoShowPredictions, type BackendAIInsight } from '@/lib/api/ai'
+import { listPatients } from '@/lib/api/patients'
+import { listAppointments, type BackendAppointment } from '@/lib/api/appointments'
+import { listPrescriptions } from '@/lib/api/prescriptions'
+import { listLabOrders } from '@/lib/api/laboratory'
+import { listMedicines } from '@/lib/api/pharmacy'
+import { listInvoices, listPayments } from '@/lib/api/billing'
+import { type Page } from '@/lib/api/common'
 import { useAutomationStore } from '@/store/AutomationStore'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
-const SHELL_CHECKS = [
-  { icon: LayoutTemplate, title: 'Responsive layout', desc: 'Sidebar collapses on desktop, drawer on mobile.' },
-  { icon: Sidebar, title: 'Navigation', desc: 'Grouped nav with active states across routes.' },
-  { icon: MoonStar, title: 'Theme switching', desc: 'Light / Dark / System persisted to localStorage.' },
-  { icon: Users, title: 'Mock roles', desc: 'Switch between 6 roles; header + sidebar reflect it.' },
-]
+const PAGE_SIZE = 100
 
-const TODAY = '2026-09-30'
+function todayStr(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Fetch every page of a paginated list until `results.length >= count`. */
+async function fetchAll<T>(pageFn: (page: number) => Promise<Page<T>>): Promise<T[]> {
+  const out: T[] = []
+  let page = 1
+  let count = 0
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const p = await pageFn(page)
+    count = p.count
+    out.push(...p.results)
+    if (out.length >= count) break
+    page += 1
+  }
+  return out
+}
+
+/** Run a fetch, returning null on failure instead of rejecting. */
+async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn()
+  } catch {
+    return null
+  }
+}
 
 export function DashboardPage() {
   const { roleMeta } = useRole()
   const { mode, resolved } = useTheme()
-  const { patients, appointments, prescriptions, followUps, labOrders, inventory, invoices, payments } = useHospitalStore()
 
-  const totalPatients = patients.length
-  const newPatients = patients.filter((p) => p.totalVisits <= 1).length
-  const activePatients = patients.filter((p) => p.status === 'Active').length
+  const [dash, setDash] = useState<{
+    patients: { total: number; active: number; critical: number } | null
+    appointments: {
+      today: number
+      pending: number
+      completed: number
+      cancelled: number
+      confirmed: number
+      list: BackendAppointment[]
+    } | null
+    prescriptions: { active: number } | null
+    lab: { pending: number; ready: number } | null
+    pharmacy: { lowStock: number; nearExpiry: number } | null
+    billing: {
+      todaysRevenue: number
+      pendingPayments: number
+      outstandingDues: number
+      recent: { id: string; patientName: string; invoiceId: string; paymentMethod: string; amount: number; status: string }[]
+    } | null
+  }>({
+    patients: null,
+    appointments: null,
+    prescriptions: null,
+    lab: null,
+    pharmacy: null,
+    billing: null,
+  })
+  const [loading, setLoading] = useState(true)
 
-  const todaysAppointments = appointments.filter((a) => a.date === TODAY)
-  const pending = appointments.filter((a) => a.status === 'Pending').length
-  const completed = appointments.filter((a) => a.status === 'Completed').length
-  const cancelled = appointments.filter((a) => a.status === 'Cancelled').length
-  const confirmed = appointments.filter((a) => a.status === 'Confirmed').length
+  useEffect(() => {
+    let active = true
+    const today = todayStr()
 
-  const activePrescriptions = prescriptions.filter((p) => p.status === 'Active').length
-  const followUpsDue = followUps.filter((f) => f.status === 'Upcoming' || f.status === 'Due Today').length
-  const pendingLabs = labOrders.filter((o) => o.status === 'Pending').length
-  const readyLabs = labOrders.filter((o) => o.status === 'Ready').length
-  const lowStock = inventory.filter((i) => i.stockStatus === 'Low Stock').length
-  const nearExpiry = inventory.filter((i) => i.stockStatus === 'Near Expiry').length
+    ;(async () => {
+      const [
+        patients,
+        appointments,
+        prescriptions,
+        lab,
+        pharmacy,
+        billing,
+      ] = await Promise.all([
+        (async () => {
+          const [totalPage, activePage, criticalPage] = await Promise.all([
+            listPatients({ page_size: 1 }),
+            listPatients({ status: 'Active', page_size: 1 }),
+            listPatients({ status: 'Critical', page_size: 1 }),
+          ])
+          return { total: totalPage.count, active: activePage.count, critical: criticalPage.count }
+        })(),
+        (async () => {
+          const [todayPage, pendingPage, completedPage, cancelledPage, confirmedPage] =
+            await Promise.all([
+              listAppointments({ date: today, page_size: 1 }),
+              listAppointments({ status: 'Pending', page_size: 1 }),
+              listAppointments({ status: 'Completed', page_size: 1 }),
+              listAppointments({ status: 'Cancelled', page_size: 1 }),
+              listAppointments({ status: 'Confirmed', page_size: 1 }),
+            ])
+          const todayPageFull = await listAppointments({ date: today, page_size: PAGE_SIZE })
+          return {
+            today: todayPage.count,
+            pending: pendingPage.count,
+            completed: completedPage.count,
+            cancelled: cancelledPage.count,
+            confirmed: confirmedPage.count,
+            list: todayPageFull.results,
+          }
+        })(),
+        safe(async () => {
+          const page = await listPrescriptions({ status: 'Active', page_size: 1 })
+          return { active: page.count }
+        }),
+        safe(async () => {
+          const [pendingPage, readyPage] = await Promise.all([
+            listLabOrders({ status: 'Pending', page_size: 1 }),
+            listLabOrders({ status: 'Ready', page_size: 1 }),
+          ])
+          return { pending: pendingPage.count, ready: readyPage.count }
+        }),
+        safe(async () => {
+          const medicines = await fetchAll((p) => listMedicines({ page_size: PAGE_SIZE, page: p }))
+          return {
+            lowStock: medicines.filter((m) => m.stock_status === 'Low Stock').length,
+            nearExpiry: medicines.filter((m) => m.stock_status === 'Near Expiry').length,
+          }
+        }),
+        safe(async () => {
+          const [invoices, payments] = await Promise.all([
+            fetchAll((p) => listInvoices({ page_size: PAGE_SIZE, page: p })),
+            fetchAll((p) => listPayments({ page_size: PAGE_SIZE, page: p })),
+          ])
+          const todaysRevenue = payments
+            .filter((p) => p.status === 'Completed' && p.payment_date === today)
+            .reduce((s, p) => s + parseFloat(p.amount), 0)
+          const pendingPayments = invoices
+            .filter((i) => i.status === 'Pending')
+            .reduce((s, i) => s + parseFloat(i.due_amount), 0)
+          const outstandingDues = invoices
+            .filter((i) => i.status !== 'Paid' && i.status !== 'Cancelled')
+            .reduce((s, i) => s + parseFloat(i.due_amount), 0)
+          const recent = payments.slice(0, 4).map((p) => ({
+            id: p.id,
+            patientName: p.patient_name,
+            invoiceId: p.invoice_number,
+            paymentMethod: p.payment_method,
+            amount: parseFloat(p.amount),
+            status: p.status,
+          }))
+          return { todaysRevenue, pendingPayments, outstandingDues, recent }
+        }),
+      ])
 
-  const todaysRevenue = payments.filter((p) => p.date === TODAY && p.status === 'Completed').reduce((s, p) => s + p.amount, 0)
-  const pendingPayments = invoices.filter((i) => i.status === 'Pending').reduce((s, i) => s + i.due, 0)
-  const outstandingDues = invoices.reduce((s, i) => s + i.due, 0)
-  const recentTransactions = [...payments].slice(0, 4)
+      if (!active) return
+      setDash({ patients, appointments, prescriptions, lab, pharmacy, billing })
+      setLoading(false)
+    })().catch(() => {
+      if (active) setLoading(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const { reminders, labAlerts, stockAlerts, queue, events } = useAutomationStore()
-  const upcomingReminders = reminders.filter((r) => r.status === 'Scheduled' || r.status === 'Pending').length
-  const criticalStock = stockAlerts.filter((s) => !s.resolved && s.status === 'Critical').length
-  const readyLabAlerts = labAlerts.filter((l) => l.status === 'Ready')
-  const waitingQueue = queue.filter((q) => q.status === 'Waiting')
-  const currentSerial = [...queue].reverse().find((q) => q.status === 'Called')?.serial ?? '—'
-  const recentAutomationEvents = events.slice(0, 3)
+  const patients = dash.patients
+  const appointments = dash.appointments
+  const prescriptions = dash.prescriptions
+  const lab = dash.lab
+  const pharmacy = dash.pharmacy
+  const billing = dash.billing
+
+  const todaysAppointments = appointments?.list ?? []
+  const chartData = appointments
+    ? [appointments.confirmed, appointments.pending, appointments.completed, appointments.cancelled]
+    : [0, 0, 0, 0]
 
   // Live AI summary (AI-02): persisted insights + no-show predictions, no mock data.
   const [aiInsights, setAiInsights] = useState<BackendAIInsight[]>([])
@@ -117,6 +247,14 @@ export function DashboardPage() {
 
   const aiPendingReviews = aiInsights.filter((i) => i.review_status === 'Pending Review').length
 
+  const { reminders, labAlerts, stockAlerts, queue, events } = useAutomationStore()
+  const upcomingReminders = reminders.filter((r) => r.status === 'Scheduled' || r.status === 'Pending').length
+  const criticalStock = stockAlerts.filter((s) => !s.resolved && s.status === 'Critical').length
+  const readyLabAlerts = labAlerts.filter((l) => l.status === 'Ready')
+  const waitingQueue = queue.filter((q) => q.status === 'Waiting')
+  const currentSerial = [...queue].reverse().find((q) => q.status === 'Called')?.serial ?? '—'
+  const recentAutomationEvents = events.slice(0, 3)
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -129,16 +267,30 @@ export function DashboardPage() {
             </strong>
           </p>
         </div>
-        <Badge>Demo data</Badge>
       </div>
 
       {/* Patient statistics */}
       <section aria-label="Patient statistics">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Patients</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <StatCard icon={Users} label="Total Patients" value={totalPatients} hint={`${activePatients} active`} />
-          <StatCard icon={UserPlus} label="New Patients" value={newPatients} hint="1 or fewer visits" />
-          <StatCard icon={CheckCircle2} label="Active Patients" value={activePatients} hint="Currently under care" />
+          <StatCard
+            icon={Users}
+            label="Total Patients"
+            value={loading || !patients ? '…' : patients.total}
+            hint={patients ? `${patients.active} active` : 'unavailable'}
+          />
+          <StatCard
+            icon={AlertTriangle}
+            label="Critical Patients"
+            value={loading || !patients ? '…' : patients.critical}
+            hint="Requires immediate attention"
+          />
+          <StatCard
+            icon={CheckCircle2}
+            label="Active Patients"
+            value={loading || !patients ? '…' : patients.active}
+            hint="Currently under care"
+          />
         </div>
       </section>
 
@@ -146,10 +298,30 @@ export function DashboardPage() {
       <section aria-label="Appointment statistics">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Appointments</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard icon={CalendarCheck} label="Today's Appointments" value={todaysAppointments.length} hint={TODAY} />
-          <StatCard icon={Hourglass} label="Pending" value={pending} hint="Awaiting confirmation" />
-          <StatCard icon={CheckCircle2} label="Completed" value={completed} hint="Finished visits" />
-          <StatCard icon={XCircle} label="Cancelled" value={cancelled} hint="Terminal state" />
+          <StatCard
+            icon={CalendarCheck}
+            label="Today's Appointments"
+            value={loading || !appointments ? '…' : appointments.today}
+            hint={appointments ? todayStr() : 'unavailable'}
+          />
+          <StatCard
+            icon={Hourglass}
+            label="Pending"
+            value={loading || !appointments ? '…' : appointments.pending}
+            hint="Awaiting confirmation"
+          />
+          <StatCard
+            icon={CheckCircle2}
+            label="Completed"
+            value={loading || !appointments ? '…' : appointments.completed}
+            hint="Finished visits"
+          />
+          <StatCard
+            icon={XCircle}
+            label="Cancelled"
+            value={loading || !appointments ? '…' : appointments.cancelled}
+            hint="Terminal state"
+          />
         </div>
       </section>
 
@@ -157,12 +329,46 @@ export function DashboardPage() {
       <section aria-label="Prescriptions, lab and pharmacy statistics">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Prescriptions · Lab · Pharmacy</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Link to="/prescriptions"><StatCard icon={FileText} label="Active Prescriptions" value={activePrescriptions} hint="Currently active" /></Link>
-          <Link to="/follow-ups"><StatCard icon={CalendarClock} label="Follow-ups Due" value={followUpsDue} hint="Upcoming + due today" /></Link>
-          <Link to="/lab"><StatCard icon={FlaskConical} label="Pending Lab Orders" value={pendingLabs} hint={`${readyLabs} ready`} /></Link>
-          <Link to="/lab"><StatCard icon={FlaskConical} label="Ready Reports" value={readyLabs} hint="Awaiting delivery" /></Link>
-          <Link to="/pharmacy/alerts"><StatCard icon={Package} label="Low Stock" value={lowStock} hint="Reorder soon" /></Link>
-          <Link to="/pharmacy/alerts"><StatCard icon={BellRing} label="Near Expiry" value={nearExpiry} hint="Check batches" /></Link>
+          <Link to="/prescriptions">
+            <StatCard
+              icon={FileText}
+              label="Active Prescriptions"
+              value={loading || !prescriptions ? '…' : prescriptions.active}
+              hint="Currently active"
+            />
+          </Link>
+          <Link to="/lab">
+            <StatCard
+              icon={FlaskConical}
+              label="Pending Lab Orders"
+              value={loading || !lab ? '…' : lab.pending}
+              hint={lab ? `${lab.ready} ready` : 'unavailable'}
+            />
+          </Link>
+          <Link to="/lab">
+            <StatCard
+              icon={FlaskConical}
+              label="Ready Reports"
+              value={loading || !lab ? '…' : lab.ready}
+              hint="Awaiting delivery"
+            />
+          </Link>
+          <Link to="/pharmacy/alerts">
+            <StatCard
+              icon={Package}
+              label="Low Stock"
+              value={loading || !pharmacy ? '…' : pharmacy.lowStock}
+              hint="Reorder soon"
+            />
+          </Link>
+          <Link to="/pharmacy/alerts">
+            <StatCard
+              icon={BellRing}
+              label="Near Expiry"
+              value={loading || !pharmacy ? '…' : pharmacy.nearExpiry}
+              hint="Check batches"
+            />
+          </Link>
         </div>
       </section>
 
@@ -175,9 +381,30 @@ export function DashboardPage() {
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Link to="/billing"><StatCard icon={Banknote} label="Today's Revenue" value={formatBDT(todaysRevenue)} hint={TODAY} /></Link>
-          <Link to="/billing/payments"><StatCard icon={Hourglass} label="Pending Payments" value={formatBDT(pendingPayments)} hint="Awaiting collection" /></Link>
-          <Link to="/billing/dues"><StatCard icon={Wallet} label="Outstanding Dues" value={formatBDT(outstandingDues)} hint="Across open invoices" /></Link>
+          <Link to="/billing">
+            <StatCard
+              icon={Banknote}
+              label="Today's Revenue"
+              value={loading || !billing ? '…' : formatBDT(billing.todaysRevenue)}
+              hint={todayStr()}
+            />
+          </Link>
+          <Link to="/billing/payments">
+            <StatCard
+              icon={Hourglass}
+              label="Pending Payments"
+              value={loading || !billing ? '…' : formatBDT(billing.pendingPayments)}
+              hint="Awaiting collection"
+            />
+          </Link>
+          <Link to="/billing/dues">
+            <StatCard
+              icon={Wallet}
+              label="Outstanding Dues"
+              value={loading || !billing ? '…' : formatBDT(billing.outstandingDues)}
+              hint="Across open invoices"
+            />
+          </Link>
         </div>
         <Card className="mt-3">
           <CardHeader className="flex flex-row items-center justify-between">
@@ -189,11 +416,13 @@ export function DashboardPage() {
             </Button>
           </CardHeader>
           <CardContent>
-            {recentTransactions.length === 0 ? (
+            {loading || !billing ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Loading transactions…</p>
+            ) : billing.recent.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">No transactions yet.</p>
             ) : (
               <ul className="divide-y divide-border">
-                {recentTransactions.map((t) => (
+                {billing.recent.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                     <div className="min-w-0">
                       <Link to={`/billing/invoices/${t.invoiceId}`} className="font-medium hover:text-primary hover:underline">
@@ -212,7 +441,7 @@ export function DashboardPage() {
         </Card>
       </section>
 
-      {/* AI Intelligence summary (Phase 5, additive, mock data) */}
+      {/* AI Intelligence summary (Phase 5, additive) */}
       <section aria-label="AI insights summary">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">AI Insights</h2>
@@ -267,7 +496,7 @@ export function DashboardPage() {
         </Card>
       </section>
 
-      {/* Automation & real-time operations summary (Phase 6, additive, mock simulation) */}
+      {/* Automation & real-time operations summary (Phase 6, additive) */}
       <section aria-label="Automation summary">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Automation & Real-Time Operations</h2>
@@ -348,7 +577,7 @@ export function DashboardPage() {
                   labels: ['Confirmed', 'Pending', 'Completed', 'Cancelled'],
                   datasets: [
                     {
-                      data: [confirmed, pending, completed, cancelled],
+                      data: chartData,
                       backgroundColor: ['#0d9488', '#f59e0b', '#64748b', '#ef4444'],
                       borderWidth: 2,
                     },
@@ -363,14 +592,18 @@ export function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <CalendarClock className="h-4 w-4" /> Today's Schedule ({TODAY})
+              <CalendarClock className="h-4 w-4" /> Today's Schedule ({todayStr()})
             </CardTitle>
             <Button size="sm" variant="outline" asChild>
               <Link to="/appointments">View all</Link>
             </Button>
           </CardHeader>
           <CardContent>
-            {todaysAppointments.length === 0 ? (
+            {loading ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Loading schedule…</p>
+            ) : !appointments ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Schedule unavailable.</p>
+            ) : todaysAppointments.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">No appointments scheduled for today.</p>
             ) : (
               <ul className="divide-y divide-border">
@@ -378,9 +611,9 @@ export function DashboardPage() {
                   <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                     <div className="min-w-0">
                       <Link to={`/appointments/${a.id}`} className="font-medium hover:text-primary hover:underline">
-                        {a.time} — {a.patientName}
+                        {a.time} — {a.patient_name}
                       </Link>
-                      <p className="truncate text-xs text-muted-foreground">{a.doctorName} · {a.type}</p>
+                      <p className="truncate text-xs text-muted-foreground">{a.doctor_name} · {a.type}</p>
                     </div>
                     <AppointmentStatusBadge status={a.status} />
                   </li>
@@ -390,23 +623,6 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Application shell status (kept, condensed) */}
-      <section aria-label="Application shell status">
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Application Shell</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {SHELL_CHECKS.map((c) => (
-            <div key={c.title} className="rounded-lg border border-border bg-card p-4 shadow-sm">
-              <c.icon className="h-5 w-5 text-primary" />
-              <h3 className="mt-2 text-sm font-semibold">{c.title}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{c.desc}</p>
-              <p className="mt-2 flex items-center gap-1 text-xs font-medium text-primary">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Ready
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   )
 }
