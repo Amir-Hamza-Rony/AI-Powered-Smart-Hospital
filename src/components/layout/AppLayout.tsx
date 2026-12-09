@@ -42,7 +42,7 @@ export function AppLayout() {
           </div>
         </main>
         <footer className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground sm:text-left">
-          Smart Hospital · demo build with sample data.
+          Smart Hospital · AI-Powered Hospital Management System.
         </footer>
       </div>
     </div>
