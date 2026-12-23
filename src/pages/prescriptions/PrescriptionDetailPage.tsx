@@ -1,15 +1,17 @@
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, Download, Printer, Share2, XCircle } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, CheckCircle2, Download, Pencil, Printer, Share2, Trash2, XCircle } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ApiErrorState, ApiLoading } from '@/components/shared/ApiState'
 import { PrescriptionStatusBadge } from '@/components/phase3/StatusBadges'
-import { cancelPrescription, completePrescription, getPrescription } from '@/lib/api/prescriptions'
+import { cancelPrescription, completePrescription, deletePrescription, getPrescription } from '@/lib/api/prescriptions'
 import { toFullPrescription } from '@/lib/api/adapters'
 import { canWritePrescriptions, useApiDetail } from '@/lib/api/hooks'
-import { ApiError } from '@/lib/api/client'
+import { getApiErrorMessage } from '@/lib/api/errors'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -17,9 +19,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 export function PrescriptionDetailPage() {
   const { id } = useParams()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const { success, error } = useToast()
   const detail = useApiDetail(() => getPrescription(id ?? ''), [id])
   const writable = canWritePrescriptions(user?.role ?? null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const rx = detail.data ? toFullPrescription(detail.data) : null
 
@@ -33,8 +38,23 @@ export function PrescriptionDetailPage() {
     } catch (err) {
       error(
         kind === 'complete' ? 'Cannot complete prescription' : 'Cannot cancel prescription',
-        err instanceof ApiError ? err.message : 'Request failed.',
+        getApiErrorMessage(err, 'Request failed.'),
       )
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!rx) return
+    setDeleting(true)
+    try {
+      await deletePrescription(rx.id)
+      success('Prescription deleted', `${rx.id} removed.`)
+      navigate('/prescriptions')
+    } catch (err) {
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+      setConfirmDelete(false)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -73,9 +93,17 @@ export function PrescriptionDetailPage() {
             <Button variant="outline" size="sm" asChild><Link to="/prescriptions"><ArrowLeft className="mr-1 h-4 w-4" /> Back</Link></Button>
             {writable && rx.status === 'Active' && (
               <>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={`/prescriptions/${rx.id}/edit`}><Pencil className="mr-1 h-4 w-4" /> Edit</Link>
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => runAction('complete')}><CheckCircle2 className="mr-1 h-4 w-4" /> Complete</Button>
                 <Button variant="outline" size="sm" onClick={() => runAction('cancel')}><XCircle className="mr-1 h-4 w-4" /> Cancel</Button>
               </>
+            )}
+            {writable && (
+              <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
+                <Trash2 className="mr-1 h-4 w-4" /> Delete
+              </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => { success('Print preview ready', `${rx.id} sent to print.`); window.setTimeout(() => window.print(), 300) }}><Printer className="mr-1 h-4 w-4" /> Print Prescription</Button>
             <Button size="sm" onClick={() => success('Download started', `${rx.id}.pdf`)}><Download className="mr-1 h-4 w-4" /> Download PDF</Button>
@@ -166,6 +194,16 @@ export function PrescriptionDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete prescription ${rx.id}?`}
+        description="This permanently removes the prescription and its medicine items. This action cannot be undone."
+        confirmLabel={deleting ? 'Deleting…' : 'Delete'}
+        destructive
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

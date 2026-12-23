@@ -11,9 +11,14 @@ import { AppointmentTimeline } from '@/components/appointments/AppointmentTimeli
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import type { BackendAppointment } from '@/lib/api/appointments'
 import {
   getAppointment,
+  updateAppointment,
   deleteAppointment,
   confirmAppointment,
   completeAppointment,
@@ -23,6 +28,17 @@ import { toAppointment } from '@/lib/api/adapters'
 import { useApiDetail } from '@/lib/api/hooks'
 import { canManageAppointments } from '@/lib/api/hooks'
 import { useAuth } from '@/context/AuthContext'
+import { getApiErrorMessage, mapApiFieldErrors } from '@/lib/api/errors'
+import { toTimeInputValue } from '@/lib/time'
+
+type AppointmentEditField = 'date' | 'time' | 'reason' | 'notes'
+
+const APPOINTMENT_EDIT_FIELDS: Partial<Record<string, AppointmentEditField>> = {
+  date: 'date',
+  time: 'time',
+  reason: 'reason',
+  notes: 'notes',
+}
 
 export function AppointmentDetailPage() {
   const { id } = useParams()
@@ -32,6 +48,13 @@ export function AppointmentDetailPage() {
   const canManage = canManageAppointments(user?.role ?? null)
   const [confirmTarget, setConfirmTarget] = useState<'Confirmed' | 'Completed' | 'Cancelled' | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editDate, setEditDate] = useState('')
+  const [editTime, setEditTime] = useState('')
+  const [editReason, setEditReason] = useState('')
+  const [editNotes, setEditNotes] = useState('')
+  const [editSaving, setEditSaving] = useState(false)
+  const [editErrors, setEditErrors] = useState<Partial<Record<AppointmentEditField, string>>>({})
 
   const apptQuery = useApiDetail<BackendAppointment>(
     id ? () => getAppointment(id) : () => Promise.reject(new Error('No appointment ID')),
@@ -68,7 +91,7 @@ export function AppointmentDetailPage() {
       apptQuery.refresh()
       success(`Appointment ${target.toLowerCase()}`, `${appointment.id} updated.`)
     } catch (err) {
-      error('Status change failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Status change failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 
@@ -79,7 +102,46 @@ export function AppointmentDetailPage() {
       success('Appointment deleted', `${appointment.id} removed.`)
       navigate('/appointments')
     } catch (err) {
-      error('Delete failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+    }
+  }
+
+  const openEdit = () => {
+    setEditDate(appointment.date)
+    setEditTime(toTimeInputValue(appointment.time))
+    setEditReason(appointment.reason ?? '')
+    setEditNotes(appointment.notes ?? '')
+    setEditErrors({})
+    setEditOpen(true)
+  }
+
+  const clearEditError = (key: AppointmentEditField) =>
+    setEditErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
+
+  const saveEdit = async () => {
+    if (!canManage) return
+    if (!editDate || !editTime || !editReason.trim()) {
+      error('Missing required fields', 'Date, time and reason are required.')
+      return
+    }
+    setEditSaving(true)
+    setEditErrors({})
+    try {
+      await updateAppointment(id, {
+        date: editDate,
+        time: editTime,
+        reason: editReason.trim(),
+        notes: editNotes.trim(),
+      })
+      setEditOpen(false)
+      apptQuery.refresh()
+      success('Appointment updated', `${id} rescheduled to ${editDate} ${editTime}.`)
+    } catch (err) {
+      const { fieldErrors, toastMessage } = mapApiFieldErrors(err, APPOINTMENT_EDIT_FIELDS)
+      setEditErrors(fieldErrors)
+      error('Update failed', toastMessage)
+    } finally {
+      setEditSaving(false)
     }
   }
 
@@ -149,7 +211,7 @@ export function AppointmentDetailPage() {
           {appointment.status === 'Pending' && (
             <Button onClick={() => handleStatusChange('Confirmed')}>Confirm</Button>
           )}
-          <Button variant="outline" onClick={() => success('Reschedule', 'Rescheduling is available via edit in a future iteration.')}>
+          <Button variant="outline" onClick={openEdit}>
             Reschedule
           </Button>
           <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => handleStatusChange('Cancelled')}>
@@ -183,6 +245,43 @@ export function AppointmentDetailPage() {
         destructive
         onConfirm={handleDelete}
       />
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Edit Appointment</DialogTitle>
+            <DialogDescription>Change the appointment date, time or reason.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="appt-edit-date">Date *</Label>
+                <Input id="appt-edit-date" type="date" value={editDate} onChange={(e) => { setEditDate(e.target.value); clearEditError('date') }} />
+                {editErrors.date && <p className="text-xs text-destructive">{editErrors.date}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="appt-edit-time">Time *</Label>
+                <Input id="appt-edit-time" type="time" value={editTime} onChange={(e) => { setEditTime(e.target.value); clearEditError('time') }} />
+                {editErrors.time && <p className="text-xs text-destructive">{editErrors.time}</p>}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="appt-edit-reason">Reason *</Label>
+              <Textarea id="appt-edit-reason" rows={2} value={editReason} onChange={(e) => { setEditReason(e.target.value); clearEditError('reason') }} />
+              {editErrors.reason && <p className="text-xs text-destructive">{editErrors.reason}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="appt-edit-notes">Notes</Label>
+              <Textarea id="appt-edit-notes" rows={2} value={editNotes} onChange={(e) => { setEditNotes(e.target.value); clearEditError('notes') }} />
+              {editErrors.notes && <p className="text-xs text-destructive">{editErrors.notes}</p>}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
+            <Button disabled={editSaving} onClick={saveEdit}>{editSaving ? 'Saving…' : 'Save Changes'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -10,10 +10,12 @@ import { DataPagination } from '@/components/shared/DataPagination'
 import { ApiErrorState, ApiForbiddenState, ApiLoading } from '@/components/shared/ApiState'
 import { InvoiceTable } from '@/components/billing/InvoiceTable'
 import { RecordPaymentDialog } from '@/components/billing/RecordPaymentDialog'
-import { listInvoices } from '@/lib/api/billing'
+import { listInvoices, deleteInvoice } from '@/lib/api/billing'
 import { toInvoice } from '@/lib/api/adapters'
 import { canManageBilling, useApiList } from '@/lib/api/hooks'
 import type { Invoice } from '@/data/types'
+import { getApiErrorMessage } from '@/lib/api/errors'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -23,13 +25,14 @@ const PAGE_SIZE = 8
 
 export function InvoiceListPage() {
   const { user } = useAuth()
-  const { success } = useToast()
+  const { success, error } = useToast()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [service, setService] = useState('all')
   const [date, setDate] = useState('')
   const [payFor, setPayFor] = useState<Invoice | undefined>(undefined)
   const [payOpen, setPayOpen] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<Invoice | undefined>(undefined)
   const manageable = canManageBilling(user?.role ?? null)
 
   const list = useApiList(
@@ -52,6 +55,18 @@ export function InvoiceListPage() {
   const handlePay = (inv: Invoice) => {
     setPayFor(inv)
     setPayOpen(true)
+  }
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
+    try {
+      await deleteInvoice(pendingDelete.id)
+      success('Invoice deleted', `${pendingDelete.invoiceNumber ?? pendingDelete.id} removed.`)
+      setPendingDelete(undefined)
+      list.refresh()
+    } catch (err) {
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+    }
   }
 
   return (
@@ -167,12 +182,23 @@ export function InvoiceListPage() {
                 window.setTimeout(() => window.print(), 300)
               }}
               onDownload={(inv) => success('Download started', `${inv.invoiceNumber ?? inv.id}.pdf will download.`)}
+              onDelete={manageable ? setPendingDelete : undefined}
+              canManage={manageable}
             />
             <DataPagination page={list.page} totalPages={list.totalPages} total={list.total} pageSize={PAGE_SIZE} onPageChange={list.setPage} />
           </CardContent>
         </Card>
       )}
       <RecordPaymentDialog open={payOpen} onOpenChange={setPayOpen} defaultInvoiceId={payFor?.id} onRecorded={list.refresh} />
+      <ConfirmDialog
+        open={pendingDelete !== undefined}
+        onOpenChange={(o) => { if (!o) setPendingDelete(undefined) }}
+        title={`Delete draft invoice ${pendingDelete?.invoiceNumber ?? pendingDelete?.id}?`}
+        description="This permanently removes the draft invoice and its line items. This action cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={confirmDelete}
+      />
     </div>
   )
 }

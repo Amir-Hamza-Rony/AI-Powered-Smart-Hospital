@@ -100,6 +100,27 @@ class LabApiTests(APITestCase):
             reverse("lab-orders-list"), self._order_payload(items=[]),
             format="json").status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_patient_role_only_sees_own_lab_orders(self):
+        self.patient.user = self.patient_user
+        self.patient.save(update_fields=["user"])
+        self._auth(self.doctor_user)
+        own = self.client.post(
+            reverse("lab-orders-list"), self._order_payload(), format="json").json()["data"]
+        other_patient = make_patient(phone="+8801716000009", nid="198501010029")
+        other = self.client.post(
+            reverse("lab-orders-list"),
+            self._order_payload(patient=str(other_patient.id)), format="json").json()["data"]
+        self._auth(self.patient_user)
+        response = self.client.get(reverse("lab-orders-list"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([o["id"] for o in response.json()["results"]], [own["id"]])
+        self.assertEqual(
+            self.client.get(reverse("lab-orders-detail", args=[other["id"]])).status_code,
+            status.HTTP_404_NOT_FOUND)
+        # Catalog remains readable; no writes.
+        self.assertEqual(
+            self.client.get(reverse("lab-tests-list")).status_code, status.HTTP_200_OK)
+
     def test_full_workflow_pending_processing_ready(self):
         self._auth(self.doctor_user)
         created = self.client.post(
@@ -179,3 +200,38 @@ class LabApiTests(APITestCase):
             reverse("lab-orders-list"), {"patient": str(self.patient.id)}).json()["results"]), 2)
         self.assertEqual(len(self.client.get(
             reverse("lab-orders-list"), {"search": "Lipid"}).json()["results"]), 1)
+
+    def test_lab_test_delete_without_links_and_audit(self):
+        self._auth(self.pathologist)
+        response = self.client.delete(reverse("lab-tests-detail", args=[str(self.test.id)]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(LabTest.objects.filter(id=self.test.id).exists())
+        self.assertTrue(AuditLog.objects.filter(
+            action="LAB_TEST_DELETED", object_id=str(self.test.id)).exists())
+
+    def test_lab_test_delete_with_order_link_rejected(self):
+        self._auth(self.doctor_user)
+        created = self.client.post(
+            reverse("lab-orders-list"), self._order_payload(), format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self._auth(self.pathologist)
+        response = self.client.delete(reverse("lab-tests-detail", args=[str(self.test.id)]))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        message = response.json()["message"]
+        self.assertIn("Cannot delete", message)
+        self.assertIn("lab order items", message)
+        self.assertTrue(LabTest.objects.filter(id=self.test.id).exists())
+
+    def test_lab_order_delete_and_patient_forbidden(self):
+        self._auth(self.doctor_user)
+        created = self.client.post(
+            reverse("lab-orders-list"), self._order_payload(), format="json").json()["data"]
+        self._auth(self.patient_user)
+        self.assertEqual(self.client.delete(
+            reverse("lab-orders-detail", args=[created["id"]])).status_code,
+            status.HTTP_403_FORBIDDEN)
+        self._auth(self.doctor_user)
+        response = self.client.delete(reverse("lab-orders-detail", args=[created["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertTrue(AuditLog.objects.filter(
+            action="LAB_ORDER_DELETED", object_id=created["id"]).exists())

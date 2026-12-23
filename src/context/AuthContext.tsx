@@ -7,7 +7,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useRole, type MockRole } from '@/context/RoleContext'
+import { MOCK_ROLES, useRole, type MockRole, type RoleMeta } from '@/context/RoleContext'
 import {
   getCurrentUser,
   login as apiLogin,
@@ -24,7 +24,7 @@ const BACKEND_TO_MOCK_ROLE: Record<BackendRole, MockRole> = {
   NURSE: 'nurse',
   RECEPTIONIST: 'receptionist',
   PHARMACIST: 'pharmacist',
-  PATHOLOGIST: 'nurse',
+  PATHOLOGIST: 'pathologist',
   PATIENT: 'patient',
 }
 
@@ -45,6 +45,8 @@ interface AuthContextValue {
     password: string
   }) => Promise<void>
   demoLogin: () => void
+  /** Clear a local demo session without touching a backend session. */
+  clearDemoSession: () => void
   logout: () => Promise<void>
 }
 
@@ -157,6 +159,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [setRole])
 
+  const clearDemoSession = useCallback(() => {
+    setIsDemo(false)
+    try {
+      localStorage.removeItem(DEMO_KEY)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
   const logout = useCallback(async () => {
     await apiLogout(getRefreshToken())
     setUser(null)
@@ -177,9 +188,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       demoLogin,
+      clearDemoSession,
       logout,
     }),
-    [user, isDemo, loading, login, register, demoLogin, logout],
+    [user, isDemo, loading, login, register, demoLogin, clearDemoSession, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
@@ -189,6 +201,25 @@ export function useAuth() {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth must be used within AuthProvider')
   return ctx
+}
+
+/**
+ * Effective UI role/permissions. A real backend session always wins: the role
+ * comes from the authenticated user, never from the mock-role switcher or
+ * localStorage. Mock roles only apply to local demo sessions.
+ */
+export function useEffectiveRole(): { role: MockRole; roleMeta: RoleMeta; isMock: boolean } {
+  const { user, isDemo } = useAuth()
+  const { role, roleMeta } = useRole()
+  if (user && !isDemo) {
+    const realRole = BACKEND_TO_MOCK_ROLE[user.role]
+    return {
+      role: realRole,
+      roleMeta: MOCK_ROLES.find((r) => r.id === realRole) ?? roleMeta,
+      isMock: false,
+    }
+  }
+  return { role, roleMeta, isMock: true }
 }
 
 export { hasStoredSession }

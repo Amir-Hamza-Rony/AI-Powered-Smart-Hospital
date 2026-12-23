@@ -9,8 +9,8 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { ShieldAlert } from 'lucide-react'
-import { useAuth } from '@/context/AuthContext'
-import { useRole, type MockRole } from '@/context/RoleContext'
+import { useAuth, useEffectiveRole } from '@/context/AuthContext'
+import { type MockRole } from '@/context/RoleContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
@@ -33,7 +33,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 export function RequireRole({ allowed, children }: { allowed: MockRole[]; children: ReactNode }) {
-  const { role } = useRole()
+  const { role } = useEffectiveRole()
   if (!allowed.includes(role)) {
     return (
       <div className="mx-auto max-w-md py-16">

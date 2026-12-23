@@ -20,7 +20,8 @@ import {
   UserX,
   AlertTriangle,
 } from 'lucide-react'
-import { useRole } from '@/context/RoleContext'
+import { useEffectiveRole } from '@/context/AuthContext'
+import { PatientDashboard } from '@/pages/PatientDashboard'
 import { useTheme } from '@/context/ThemeContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -74,8 +75,16 @@ async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
 }
 
 export function DashboardPage() {
-  const { roleMeta } = useRole()
+  const { role } = useEffectiveRole()
+  if (role === 'patient') return <PatientDashboard />
+  return <StaffDashboard />
+}
+
+function StaffDashboard() {
+  const { role, roleMeta } = useEffectiveRole()
   const { mode, resolved } = useTheme()
+  const canSeeBilling = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist'].includes(role)
+  const canSeeAI = ['admin', 'doctor', 'nurse', 'receptionist'].includes(role)
 
   const [dash, setDash] = useState<{
     patients: { total: number; active: number; critical: number } | null
@@ -223,6 +232,10 @@ export function DashboardPage() {
 
   useEffect(() => {
     let active = true
+    if (!canSeeAI) {
+      setAiLoading(false)
+      return
+    }
     Promise.all([listAIInsights({ page_size: 5 }), listNoShowPredictions()])
       .then(([page, predictions]) => {
         if (!active) return
@@ -243,7 +256,7 @@ export function DashboardPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [canSeeAI])
 
   const aiPendingReviews = aiInsights.filter((i) => i.review_status === 'Pending Review').length
 
@@ -373,6 +386,7 @@ export function DashboardPage() {
       </section>
 
       {/* Billing / financial summary (Phase 4, additive) */}
+      {canSeeBilling && (
       <section aria-label="Billing summary">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Billing & Finance</h2>
@@ -440,8 +454,10 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       </section>
+      )}
 
       {/* AI Intelligence summary (Phase 5, additive) */}
+      {canSeeAI && (
       <section aria-label="AI insights summary">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">AI Insights</h2>
@@ -495,6 +511,7 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       </section>
+      )}
 
       {/* Automation & real-time operations summary (Phase 6, additive) */}
       <section aria-label="Automation summary">

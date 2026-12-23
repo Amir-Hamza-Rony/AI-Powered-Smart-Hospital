@@ -341,6 +341,38 @@ class BillingApiTests(APITestCase):
         self.assertTrue(AuditLog.objects.filter(
             action="CLAIM_CREATED", object_id=created["id"]).exists())
 
+    def test_create_claim_derives_patient_from_invoice(self):
+        self._auth(self.receptionist)
+        invoice = self._create_invoice()
+        self.client.post(reverse("invoices-issue", args=[invoice["id"]]))
+        response = self.client.post(
+            reverse("claims-list"), {
+                "invoice": invoice["id"],
+                "provider": "GreenLife Insurance",
+                "policy_number": "GL-H-8812002",
+                "claim_amount": "1200.00",
+            }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        data = response.json()["data"]
+        self.assertEqual(data["patient"], str(self.patient.id))
+        self.assertEqual(data["invoice"], invoice["id"])
+
+    def test_draft_claim_delete_and_non_draft_rejected(self):
+        created = self._create_claim()
+        self._auth(self.receptionist)
+        response = self.client.delete(reverse("claims-detail", args=[created["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Claim.objects.filter(id=created["id"]).exists())
+        self.assertTrue(AuditLog.objects.filter(
+            action="CLAIM_DELETED", object_id=created["id"]).exists())
+        submitted = self._create_claim()
+        self.client.post(reverse("claims-submit", args=[submitted["id"]]))
+        self._auth(self.receptionist)
+        response = self.client.delete(reverse("claims-detail", args=[submitted["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json()["message"], "Only Draft claims can be deleted.")
+        self.assertTrue(Claim.objects.filter(id=submitted["id"]).exists())
+
     def test_claim_submit_and_review_workflow(self):
         created = self._create_claim()
         self._auth(self.receptionist)
@@ -454,3 +486,73 @@ class BillingApiTests(APITestCase):
             self.client.post(reverse("claims-decide", args=[created["id"]]), {
                 "status": "Approved", "approved_amount": "9999.00"},
                 format="json").status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_billing_role_matrix_and_patient_summary(self):
+        # Link the patient profile and create an invoice with partial payment.
+        self.patient.user = self.patient_user
+        self.patient.save(update_fields=["user"])
+        own = self._create_invoice()
+        self.client.post(reverse("invoices-issue", args=[own["id"]]))
+        self.client.post(reverse("payments-list"), {
+            "invoice": own["id"], "patient": str(self.patient.id),
+            "amount": "470.00", "payment_date": "2026-09-21",
+            "payment_method": "Cash", "reference": "CASH-OWN-1"}, format="json")
+        other = make_patient(phone="+8801718000009", nid="198501010049")
+        self.client.post(reverse("invoices-list"), self._invoice_payload(
+            patient=str(other.id)), format="json")
+
+        self._auth(self.patient_user)
+        response = self.client.get(reverse("billing-me-summary"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()["data"]
+        self.assertEqual(data["patient"], str(self.patient.id))
+        self.assertEqual(data["outstanding_dues"], "1000.00")
+        self.assertEqual(data["unpaid_invoices"], 1)
+        self.assertEqual(
+            [i["invoice_number"] for i in data["invoices"]], [own["invoice_number"]])
+        self.assertEqual(
+            self.client.get(reverse("invoices-list")).status_code,
+            status.HTTP_403_FORBIDDEN)
+
+        pathologist = make_user("patho@example.com", Role.PATHOLOGIST)
+        self._auth(pathologist)
+        self.assertEqual(
+            self.client.get(reverse("invoices-list")).status_code,
+            status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.get(reverse("ledger-list")).status_code,
+            status.HTTP_403_FORBIDDEN)
+
+        self._auth(self.doctor_user)
+        self.assertEqual(
+            self.client.get(reverse("invoices-list")).status_code,
+            status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.post(reverse("invoices-list"), self._invoice_payload(),
+                             format="json").status_code,
+            status.HTTP_403_FORBIDDEN)
+        for role in (Role.NURSE, Role.PHARMACIST):
+            self._auth(make_user(f"{role.lower()}@example.com", role))
+            self.assertEqual(
+                self.client.get(reverse("invoices-list")).status_code,
+                status.HTTP_200_OK)
+
+    def test_draft_invoice_delete_and_audit(self):
+        invoice = self._create_invoice()
+        self._auth(self.receptionist)
+        response = self.client.delete(reverse("invoices-detail", args=[invoice["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Invoice.objects.filter(id=invoice["id"]).exists())
+        self.assertTrue(AuditLog.objects.filter(
+            action="INVOICE_CANCELLED", object_id=invoice["id"]).exists())
+
+    def test_issued_invoice_delete_rejected_with_message(self):
+        invoice = self._create_invoice()
+        self._auth(self.receptionist)
+        self.client.post(reverse("invoices-issue", args=[invoice["id"]]))
+        response = self.client.delete(reverse("invoices-detail", args=[invoice["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.json()["message"],
+            "Only Draft invoices without payments can be deleted.")
+        self.assertTrue(Invoice.objects.filter(id=invoice["id"]).exists())

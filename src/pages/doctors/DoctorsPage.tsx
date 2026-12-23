@@ -7,6 +7,7 @@ import { useToast } from '@/context/ToastContext'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { getApiErrorMessage } from '@/lib/api/errors'
 import { ApiErrorState, ApiForbiddenState, ApiLoading } from '@/components/shared/ApiState'
 import { DoctorCard } from '@/components/doctors/DoctorCard'
 import { Button } from '@/components/ui/button'
@@ -49,7 +50,7 @@ export function DoctorsPage() {
       list.refresh()
       success('Doctor deleted', `${id} removed.`)
     } catch (err) {
-      error('Delete failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 
@@ -121,7 +122,7 @@ export function DoctorsPage() {
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {list.items.map((d) => <DoctorCard key={d.id} doctor={d} onDelete={canManage ? setPendingDelete : undefined} />)}
+              {list.items.map((d) => <DoctorCard key={d.id} doctor={d} canManage={canManage} onDelete={canManage ? setPendingDelete : undefined} />)}
             </div>
           )}
 

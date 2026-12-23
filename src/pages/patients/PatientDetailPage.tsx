@@ -29,6 +29,7 @@ import { toPatient } from '@/lib/api/adapters'
 import { toAppointment } from '@/lib/api/adapters'
 import { useApiDetail } from '@/lib/api/hooks'
 import { canManagePatients } from '@/lib/api/hooks'
+import { getApiErrorMessage } from '@/lib/api/errors'
 
 export function PatientDetailPage() {
   const { id } = useParams()
@@ -85,7 +86,7 @@ export function PatientDetailPage() {
       success('Patient deleted', `${patient.firstName} ${patient.lastName} removed.`)
       navigate('/patients')
     } catch (err) {
-      error('Delete failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 

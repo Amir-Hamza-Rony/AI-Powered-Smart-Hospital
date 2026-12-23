@@ -8,7 +8,17 @@ export interface BackendDoctorSchedule {
   day: number
   day_display: string
   is_available: boolean
+  start_time: string | null
+  end_time: string | null
   slots: string[]
+}
+
+export interface DoctorScheduleInput {
+  day: number
+  is_available: boolean
+  start_time?: string | null
+  end_time?: string | null
+  slots?: string[]
 }
 
 export interface BackendDoctor {
@@ -48,7 +58,7 @@ export interface DoctorInput {
   availability: 'Available' | 'On Leave' | 'Off Duty'
   status?: 'Active' | 'Inactive'
   user?: string | null
-  schedules?: BackendDoctorSchedule[]
+  schedules?: DoctorScheduleInput[]
 }
 
 export interface DoctorFilters {

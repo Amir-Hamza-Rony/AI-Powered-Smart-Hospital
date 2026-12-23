@@ -23,12 +23,13 @@ from apps.pharmacy.serializers import (
     MedicineSerializer,
 )
 from config.drf import error_response, success_response
+from config.mixins import ProtectedDeleteMixin
 
 InventoryPermission = IsSuperAdmin | IsPharmacist
 
 
 @extend_schema(tags=["pharmacy"], summary="Medicine catalog")
-class MedicineViewSet(viewsets.ModelViewSet):
+class MedicineViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Reusable medicine catalog with derived stock levels.
 
     Read: any authenticated user. Write: pharmacists and super admins.
@@ -94,7 +95,7 @@ class MedicineViewSet(viewsets.ModelViewSet):
         medicine_id = str(instance.id)
         label = str(instance)
         instance.delete()
-        log_audit(self.request.user, "MEDICINE_UPDATED", "pharmacy",
+        log_audit(self.request.user, "MEDICINE_DELETED", "pharmacy",
                    f"Medicine removed: {label}.",
                    object_type="Medicine", object_id=medicine_id, request=self.request)
 
@@ -104,7 +105,7 @@ class MedicineViewSet(viewsets.ModelViewSet):
 
 
 @extend_schema(tags=["pharmacy"], summary="Medicine batch inventory")
-class MedicineBatchViewSet(viewsets.ModelViewSet):
+class MedicineBatchViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Inventory batches with expiry tracking.
 
     Read: any authenticated user. Write: pharmacists and super admins.
@@ -168,7 +169,7 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
         batch_id = str(instance.id)
         label = f"{instance.medicine.name} · {instance.batch_number}"
         instance.delete()
-        log_audit(self.request.user, "BATCH_UPDATED", "pharmacy",
+        log_audit(self.request.user, "BATCH_DELETED", "pharmacy",
                    f"Batch removed: {label}.",
                    object_type="MedicineBatch", object_id=batch_id, request=self.request)
 
@@ -178,7 +179,7 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
 
 
 @extend_schema(tags=["pharmacy"], summary="Prescription dispensing")
-class DispensingRecordViewSet(viewsets.ModelViewSet):
+class DispensingRecordViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Prescription fulfillment with atomic FEFO stock deduction.
 
     Read: internal staff. Create/dispense/cancel: pharmacists and super
@@ -249,7 +250,7 @@ class DispensingRecordViewSet(viewsets.ModelViewSet):
         dispensing_id = str(instance.id)
         label = f"{instance.patient.name} ({instance.status})"
         instance.delete()
-        log_audit(self.request.user, "DISPENSING_UPDATED", "pharmacy",
+        log_audit(self.request.user, "DISPENSING_DELETED", "pharmacy",
                    f"Dispensing deleted: {label}.",
                    object_type="DispensingRecord", object_id=dispensing_id,
                    request=self.request)

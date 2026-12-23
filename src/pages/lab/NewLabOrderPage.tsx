@@ -7,13 +7,32 @@ import { ApiLoading } from '@/components/shared/ApiState'
 import { createLabOrder, listLabTests, type BackendLabTest } from '@/lib/api/laboratory'
 import { listActiveDoctorsLookup, listPatientsLookup, type LookupDoctor, type LookupPatient } from '@/lib/api/lookups'
 import type { LabPriority } from '@/data/types'
-import { ApiError } from '@/lib/api/client'
+import { mapApiFieldErrors } from '@/lib/api/errors'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+
+type LabOrderField =
+  | 'patient'
+  | 'doctor'
+  | 'priority'
+  | 'instructions'
+  | 'notes'
+  | 'orderDate'
+  | 'items'
+
+const LAB_ORDER_API_FIELDS: Partial<Record<string, LabOrderField>> = {
+  patient: 'patient',
+  doctor: 'doctor',
+  priority: 'priority',
+  instructions: 'instructions',
+  notes: 'notes',
+  order_date: 'orderDate',
+  items: 'items',
+}
 
 export function NewLabOrderPage() {
   const { success, error } = useToast()
@@ -29,6 +48,10 @@ export function NewLabOrderPage() {
   const [notes, setNotes] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<LabOrderField, string>>>({})
+
+  const clearFieldError = (key: LabOrderField) =>
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
 
   useEffect(() => {
     let active = true
@@ -50,7 +73,10 @@ export function NewLabOrderPage() {
     }
   }, [error])
 
-  const toggle = (id: string) => setSelected((p) => (p.includes(id) ? p.filter((s) => s !== id) : [...p, id]))
+  const toggle = (id: string) => {
+    setSelected((p) => (p.includes(id) ? p.filter((s) => s !== id) : [...p, id]))
+    clearFieldError('items')
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -63,6 +89,7 @@ export function NewLabOrderPage() {
       return
     }
     setSaving(true)
+    setFieldErrors({})
     try {
       const created = await createLabOrder({
         patient: patientId,
@@ -76,7 +103,12 @@ export function NewLabOrderPage() {
       success('Lab order created', `Order with ${selected.length} test(s) saved.`)
       navigate(`/lab/${created.id}`)
     } catch (err) {
-      error('Failed to create lab order', err instanceof ApiError ? err.message : 'Request failed.')
+      const { fieldErrors: apiFieldErrors, toastMessage } = mapApiFieldErrors(
+        err,
+        LAB_ORDER_API_FIELDS,
+      )
+      setFieldErrors(apiFieldErrors)
+      error('Failed to create lab order', toastMessage)
     } finally {
       setSaving(false)
     }
@@ -92,40 +124,47 @@ export function NewLabOrderPage() {
           <Card>
             <CardHeader><CardTitle className="text-base">Order Information</CardTitle></CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2">
+              {fieldErrors.orderDate && <p role="alert" className="text-xs text-destructive sm:col-span-2">{fieldErrors.orderDate}</p>}
               <div className="space-y-1.5">
                 <Label>Patient *</Label>
-                <Select value={patientId} onValueChange={setPatientId}>
+                <Select value={patientId} onValueChange={(v) => { setPatientId(v); clearFieldError('patient') }}>
                   <SelectTrigger><SelectValue placeholder="Select patient" /></SelectTrigger>
                   <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} ({p.phone})</SelectItem>)}</SelectContent>
                 </Select>
+                {fieldErrors.patient && <p className="text-xs text-destructive">{fieldErrors.patient}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Doctor *</Label>
-                <Select value={doctorId} onValueChange={setDoctorId}>
+                <Select value={doctorId} onValueChange={(v) => { setDoctorId(v); clearFieldError('doctor') }}>
                   <SelectTrigger><SelectValue placeholder="Select doctor" /></SelectTrigger>
                   <SelectContent>{doctors.map((d) => <SelectItem key={d.id} value={d.id}>{d.name} · {d.specialization}</SelectItem>)}</SelectContent>
                 </Select>
+                {fieldErrors.doctor && <p className="text-xs text-destructive">{fieldErrors.doctor}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Priority</Label>
-                <Select value={priority} onValueChange={(v) => setPriority(v as LabPriority)}>
+                <Select value={priority} onValueChange={(v) => { setPriority(v as LabPriority); clearFieldError('priority') }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{['Normal', 'Urgent', 'Emergency'].map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
                 </Select>
+                {fieldErrors.priority && <p className="text-xs text-destructive">{fieldErrors.priority}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Preparation instructions</Label>
-                <Input value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="e.g. Fasting 12 hours required" />
+                <Input value={instructions} onChange={(e) => { setInstructions(e.target.value); clearFieldError('instructions') }} placeholder="e.g. Fasting 12 hours required" />
+                {fieldErrors.instructions && <p className="text-xs text-destructive">{fieldErrors.instructions}</p>}
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Notes</Label>
-                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Additional notes…" />
+                <Textarea value={notes} onChange={(e) => { setNotes(e.target.value); clearFieldError('notes') }} rows={2} placeholder="Additional notes…" />
+                {fieldErrors.notes && <p className="text-xs text-destructive">{fieldErrors.notes}</p>}
               </div>
             </CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle className="text-base">Select Tests ({selected.length})</CardTitle></CardHeader>
             <CardContent className="space-y-2">
+              {fieldErrors.items && <p role="alert" className="text-xs text-destructive">{fieldErrors.items}</p>}
               {tests.length === 0 && (
                 <p className="text-sm text-muted-foreground">No active lab tests in the catalog.</p>
               )}

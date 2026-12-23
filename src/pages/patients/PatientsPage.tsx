@@ -18,6 +18,7 @@ import { listPatients, deletePatient, type PatientFilters } from '@/lib/api/pati
 import { toPatient } from '@/lib/api/adapters'
 import { useApiList } from '@/lib/api/hooks'
 import { canManagePatients } from '@/lib/api/hooks'
+import { getApiErrorMessage } from '@/lib/api/errors'
 import { useAuth } from '@/context/AuthContext'
 
 const PAGE_SIZE = 8
@@ -57,7 +58,7 @@ export function PatientsPage() {
       list.refresh()
       success('Patient deleted', `${id} removed.`)
     } catch (err) {
-      error('Delete failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 

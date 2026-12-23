@@ -60,6 +60,24 @@ class PatientApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.json()["success"])
 
+    def test_patient_role_only_sees_own_record(self):
+        own = Patient.objects.create(
+            first_name="Own", last_name="Patient", date_of_birth="1990-01-01",
+            gender="Male", phone="+8801712000031", nid="199003140031",
+            emergency_contact="Kin", emergency_phone="+8801712000032",
+            user=self.patient_user)
+        other = Patient.objects.create(
+            first_name="Other", last_name="Patient", date_of_birth="1991-01-01",
+            gender="Female", phone="+8801712000033", nid="199103140033",
+            emergency_contact="Kin", emergency_phone="+8801712000034")
+        self._auth(self.patient_user)
+        response = self.client.get(reverse("patients-list"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([p["id"] for p in response.json()["results"]], [str(own.id)])
+        self.assertEqual(
+            self.client.get(reverse("patients-detail", args=[str(other.id)])).status_code,
+            status.HTTP_404_NOT_FOUND)
+
     def test_staff_can_create_patient(self):
         self._auth(self.staff)
         response = self.client.post(reverse("patients-list"), patient_payload(), format="json")
@@ -123,3 +141,22 @@ class PatientApiTests(APITestCase):
             reverse("patients-list"), {"search": "Ayesha"}).json()["results"]), 1)
         self.assertEqual(len(self.client.get(
             reverse("patients-list"), {"search": "199003145511"}).json()["results"]), 1)
+
+    def test_delete_patient_with_linked_records_rejected(self):
+        from apps.followups.models import FollowUp, FollowUpType
+
+        patient = Patient.objects.create(
+            **{**patient_payload(), "nid": "199003145513",
+               "phone": "+8801712000013"})
+        FollowUp.objects.create(
+            patient=patient, date="2026-12-01",
+            type=FollowUpType.CONSULTATION, note="Demo follow-up.")
+        self._auth(self.staff)
+        response = self.client.delete(
+            reverse("patients-detail", args=[str(patient.id)]))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        message = response.json()["message"]
+        self.assertIn("Cannot delete patient", message)
+        self.assertIn("1 follow-up", message)
+        self.assertTrue(
+            Patient.objects.filter(id=patient.id).exists())

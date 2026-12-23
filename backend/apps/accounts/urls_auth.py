@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.accounts.views import LoginView, LogoutView, MeView, RefreshView, RegisterView
+from apps.accounts.views import ChangePasswordView, LoginView, LogoutView, MeView, RefreshView, RegisterView
 
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="auth-register"),
@@ -10,4 +10,5 @@ urlpatterns = [
     path("refresh/", RefreshView.as_view(), name="auth-refresh"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
+    path("change-password/", ChangePasswordView.as_view(), name="auth-change-password"),
 ]

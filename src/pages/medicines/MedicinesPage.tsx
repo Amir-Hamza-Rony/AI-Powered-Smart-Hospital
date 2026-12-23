@@ -1,14 +1,19 @@
 import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, Trash2 } from 'lucide-react'
 import { MEDICINE_CATEGORIES, DOSAGE_FORMS } from '@/data/phase3'
+import { useAuth } from '@/context/AuthContext'
+import { useToast } from '@/context/ToastContext'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataPagination } from '@/components/shared/DataPagination'
 import { ApiErrorState, ApiForbiddenState, ApiLoading } from '@/components/shared/ApiState'
-import { listMedicines } from '@/lib/api/pharmacy'
+import { deleteMedicine, listMedicines } from '@/lib/api/pharmacy'
 import { toMedicine } from '@/lib/api/adapters'
-import { useApiList } from '@/lib/api/hooks'
+import { canManageInventory, useApiList } from '@/lib/api/hooks'
+import { getApiErrorMessage } from '@/lib/api/errors'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -17,10 +22,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const PAGE_SIZE = 10
 
 export function MedicinesPage() {
+  const { user } = useAuth()
+  const { success, error } = useToast()
+  const manageable = canManageInventory(user?.role ?? null)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [form, setForm] = useState('all')
   const [status, setStatus] = useState('all')
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
 
   // Backend supports category + active/low-stock filters; dosage form is
   // applied to the loaded page since the API has no form filter.
@@ -44,6 +53,19 @@ export function MedicinesPage() {
     if (status === 'Available' && m.status !== 'Available') return false
     return true
   })
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    try {
+      await deleteMedicine(deleteTarget.id)
+      success('Medicine deleted', `${deleteTarget.name} removed.`)
+      list.refresh()
+    } catch (err) {
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+    } finally {
+      setDeleteTarget(null)
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -93,6 +115,7 @@ export function MedicinesPage() {
                     <TableHead>Category</TableHead>
                     <TableHead>Rx Req.</TableHead>
                     <TableHead>Status</TableHead>
+                    {manageable && <TableHead className="text-right">Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -106,6 +129,19 @@ export function MedicinesPage() {
                       <TableCell>{m.category}</TableCell>
                       <TableCell>{m.prescriptionRequired ? 'Yes' : 'No'}</TableCell>
                       <TableCell><Badge variant={m.status === 'Available' ? 'secondary' : m.status === 'Low Stock' ? 'default' : 'destructive'} className="whitespace-nowrap">{m.status}</Badge></TableCell>
+                      {manageable && (
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            aria-label={`Delete ${m.name}`}
+                            onClick={() => setDeleteTarget({ id: m.id, name: m.name })}
+                          >
+                            <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -115,6 +151,15 @@ export function MedicinesPage() {
           </CardContent>
         </Card>
       )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
+        title={`Delete medicine ${deleteTarget?.name ?? ''}?`}
+        description="This permanently removes the medicine from the catalog. Medicines used in dispensing records cannot be deleted."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 
 from apps.accounts.models import Role, User
+from apps.doctors.models import Doctor
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -79,6 +80,20 @@ class AdminUserUpdateSerializer(serializers.ModelSerializer):
         fields = ("first_name", "last_name", "phone", "role", "is_active", "is_staff")
 
 
+class ProfileSerializer(UserSerializer):
+    """User payload plus role-specific extras (doctor specialization/department
+    for DOCTOR logins; the linked patient profile for PATIENT logins)."""
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.role == Role.DOCTOR:
+            doctor = Doctor.objects.filter(user=instance).first()
+            if doctor is not None:
+                data["specialization"] = doctor.specialization
+                data["department"] = doctor.department
+        return data
+
+
 class LoginSerializer(TokenObtainPairSerializer):
     """Email + password login. Adds the safe user payload to the response."""
 
@@ -93,7 +108,7 @@ class LoginSerializer(TokenObtainPairSerializer):
         if not user.is_active:
             raise serializers.ValidationError("This account has been deactivated.")
         data = super().validate({"email": user.email, "password": password})
-        data["user"] = UserSerializer(user).data
+        data["user"] = ProfileSerializer(user).data
         return data
 
     @classmethod

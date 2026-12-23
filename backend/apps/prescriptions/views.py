@@ -7,13 +7,15 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.permissions import IsDoctorOrAdmin
 from apps.audit.utils import log_audit
+from apps.patients.scoping import scope_to_patient
 from apps.prescriptions.models import Prescription, PrescriptionStatus
 from apps.prescriptions.serializers import PrescriptionSerializer
 from config.drf import success_response
+from config.mixins import ProtectedDeleteMixin
 
 
 @extend_schema(tags=["prescriptions"], summary="Prescription management")
-class PrescriptionViewSet(viewsets.ModelViewSet):
+class PrescriptionViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Clinical prescriptions with medicine items.
 
     Active → Completed/Cancelled; Completed/Cancelled are terminal and
@@ -33,6 +35,7 @@ class PrescriptionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = Prescription.objects.select_related(
             "patient", "doctor").prefetch_related("items").all()
+        qs = scope_to_patient(qs, self.request.user)
         patient = self.request.query_params.get("patient")
         if patient:
             qs = qs.filter(patient__id=patient)

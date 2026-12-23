@@ -1,6 +1,6 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+﻿import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 
-export type MockRole = 'admin' | 'doctor' | 'nurse' | 'receptionist' | 'pharmacist' | 'patient'
+export type MockRole = 'admin' | 'doctor' | 'nurse' | 'receptionist' | 'pharmacist' | 'pathologist' | 'patient'
 
 export interface RoleMeta {
   id: MockRole
@@ -15,6 +15,7 @@ export const MOCK_ROLES: RoleMeta[] = [
   { id: 'nurse', label: 'Nurse', description: 'Ward & patient care', initials: 'NR' },
   { id: 'receptionist', label: 'Receptionist', description: 'Front desk & scheduling', initials: 'RC' },
   { id: 'pharmacist', label: 'Pharmacist', description: 'Pharmacy & dispensing', initials: 'PH' },
+  { id: 'pathologist', label: 'Pathologist', description: 'Laboratory & diagnostics', initials: 'PL' },
   { id: 'patient', label: 'Patient', description: 'Limited portal view', initials: 'PT' },
 ]
 
