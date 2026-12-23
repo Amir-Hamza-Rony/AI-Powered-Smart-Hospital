@@ -137,3 +137,76 @@ class AuthFlowTests(APITestCase):
         response = self.client.post(reverse("auth-logout"), {}, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(response.json()["success"])
+
+
+class ProfileAndChangePasswordTests(APITestCase):
+    def _login(self, email, password="StrongPass123"):
+        login = self.client.post(reverse("auth-login"), {
+            "email": email, "password": password,
+        }, format="json")
+        token = login.json()["data"]["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def test_me_includes_doctor_role_extras_when_doctor_linked(self):
+        from apps.doctors.models import Doctor
+
+        user = User.objects.create_user(
+            email="doc2@example.com", password="StrongPass123",
+            first_name="Doc", last_name="Two", role=Role.DOCTOR, is_staff=True)
+        Doctor.objects.create(
+            user=user, first_name="Doc", last_name="Two",
+            specialization="Cardiology", qualification="MBBS",
+            registration_no="BMDC-A-90001", phone="+8801712000001")
+        self._login(user.email)
+        response = self.client.get(reverse("auth-me"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()["data"]
+        self.assertEqual(data["email"], user.email)
+        self.assertEqual(data["specialization"], "Cardiology")
+
+    def test_change_password_wrong_current(self):
+        user = User.objects.create_user(email="cp@example.com", password="StrongPass123",
+                                        first_name="C", last_name="P")
+        self._login(user.email)
+        response = self.client.post(reverse("auth-change-password"), {
+            "current_password": "WrongPass999", "new_password": "NewStrongPass123",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json()["message"], "Current password is incorrect.")
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("StrongPass123"))
+
+    def test_change_password_success_and_login_with_new_password(self):
+        user = User.objects.create_user(email="cp2@example.com", password="StrongPass123",
+                                        first_name="C", last_name="Q")
+        self._login(user.email)
+        response = self.client.post(reverse("auth-change-password"), {
+            "current_password": "StrongPass123", "new_password": "NewStrongPass123",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["message"], "Password changed.")
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("NewStrongPass123"))
+        login = self.client.post(reverse("auth-login"), {
+            "email": "cp2@example.com", "password": "NewStrongPass123",
+        }, format="json")
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+
+    def test_change_password_requires_fields(self):
+        user = User.objects.create_user(email="cp3@example.com", password="StrongPass123",
+                                        first_name="C", last_name="R")
+        self._login(user.email)
+        response = self.client.post(reverse("auth-change-password"), {"current_password": "StrongPass123"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json()["message"], "Current password and new password are required.")
+
+    def test_change_password_rejects_weak_new(self):
+        user = User.objects.create_user(email="cp4@example.com", password="StrongPass123",
+                                        first_name="C", last_name="S")
+        self._login(user.email)
+        response = self.client.post(reverse("auth-change-password"), {
+            "current_password": "StrongPass123", "new_password": "123",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json()["success"], False)
+        self.assertIn("at least", response.json()["message"])

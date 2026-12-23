@@ -150,6 +150,10 @@ export function updateMedicine(id: string, input: Partial<MedicineInput>) {
   return apiFetch<BackendMedicine>(`/pharmacy/medicines/${id}/`, { method: 'PATCH', body: input })
 }
 
+export function deleteMedicine(id: string) {
+  return apiFetch<never>(`/pharmacy/medicines/${id}/`, { method: 'DELETE' })
+}
+
 export function listBatches(filters: BatchFilters = {}) {
   return apiFetch<Page<BackendMedicineBatch>>(`/pharmacy/batches/${toQuery({ ...filters })}`)
 }

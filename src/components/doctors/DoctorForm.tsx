@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { DoctorAvailability, DoctorStatus } from '@/data/types'
+import { Plus, Trash2 } from 'lucide-react'
+import type { DaySchedule, DoctorAvailability, DoctorStatus } from '@/data/types'
 import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { createDoctor, updateDoctor, type DoctorInput } from '@/lib/api/doctors'
+import { createDoctor, updateDoctor, type DoctorInput, type DoctorScheduleInput } from '@/lib/api/doctors'
+import { mapApiFieldErrors } from '@/lib/api/errors'
+import { formatTimeLabel } from '@/lib/time'
 
 export interface DoctorFormValues {
   name: string
@@ -22,6 +25,45 @@ export interface DoctorFormValues {
   consultationFee: string
   availability: DoctorAvailability
   status: DoctorStatus
+}
+
+interface ScheduleRow {
+  key: string
+  day: number
+  available: boolean
+  startTime: string
+  endTime: string
+  slots: string[]
+}
+
+/** Weekday options in Sunday → Saturday order, mapped to backend day indexes. */
+const WEEKDAY_OPTIONS = [
+  { value: 6, label: 'Sunday' },
+  { value: 0, label: 'Monday' },
+  { value: 1, label: 'Tuesday' },
+  { value: 2, label: 'Wednesday' },
+  { value: 3, label: 'Thursday' },
+  { value: 4, label: 'Friday' },
+  { value: 5, label: 'Saturday' },
+]
+
+function weekdayLabel(day: number): string {
+  return WEEKDAY_OPTIONS.find((o) => o.value === day)?.label ?? String(day)
+}
+
+function slotsFromRange(startTime: string, endTime: string): string[] {
+  if (!startTime || !endTime) return []
+  const [sh, sm] = startTime.split(':').map(Number)
+  const [eh, em] = endTime.split(':').map(Number)
+  if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return []
+  const start = sh * 60 + sm
+  const end = eh * 60 + em
+  if (end <= start) return []
+  const out: string[] = []
+  for (let m = start; m < end; m += 60) {
+    out.push(formatTimeLabel(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`))
+  }
+  return out.length > 0 ? out : [formatTimeLabel(startTime)]
 }
 
 const EMPTY: DoctorFormValues = {
@@ -42,7 +84,25 @@ function toValues(d?: DoctorFormValues | { name: string; specialty: string; qual
   }
 }
 
-function toDoctorInput(values: DoctorFormValues): DoctorInput {
+function toScheduleRows(schedule: DaySchedule[] | undefined): ScheduleRow[] {
+  return (schedule ?? []).map((d, i) => ({
+    key: `${d.dayIndex ?? i}-${d.day}-${i}`,
+    day: d.dayIndex ?? WEEKDAY_OPTIONS.find((o) => o.label === d.day)?.value ?? 0,
+    available: d.available,
+    startTime: d.startTime || '09:00',
+    endTime: d.endTime || '17:00',
+    slots: d.slots,
+  }))
+}
+
+function toDoctorInput(values: DoctorFormValues, schedule: ScheduleRow[]): DoctorInput {
+  const schedules: DoctorScheduleInput[] = schedule.map((row) => ({
+    day: row.day,
+    is_available: row.available,
+    start_time: row.startTime || null,
+    end_time: row.endTime || null,
+    slots: row.available ? row.slots : [],
+  }))
   return {
     first_name: values.name.split(' ').slice(0, -1).join(' ') || values.name,
     last_name: values.name.split(' ').pop() || '',
@@ -57,12 +117,30 @@ function toDoctorInput(values: DoctorFormValues): DoctorInput {
     consultation_fee: Number(values.consultationFee) || 0,
     availability: values.availability,
     status: values.status,
+    schedules,
   }
+}
+
+const DOCTOR_API_FIELDS: Partial<Record<string, keyof DoctorFormValues | 'schedule'>> = {
+  first_name: 'name',
+  last_name: 'name',
+  specialization: 'specialty',
+  qualification: 'qualification',
+  experience_years: 'experienceYears',
+  registration_no: 'registrationNo',
+  consultation_fee: 'consultationFee',
+  phone: 'phone',
+  email: 'email',
+  department: 'department',
+  room: 'room',
+  availability: 'availability',
+  status: 'status',
+  schedules: 'schedule',
 }
 
 export interface DoctorFormProps {
   mode: 'add' | 'edit'
-  doctor?: { id: string; name: string; specialty: string; qualification: string; experienceYears: number; registrationNo: string; phone: string; email: string; department: string; room: string; consultationFee: number; availability: DoctorAvailability; status: DoctorStatus }
+  doctor?: { id: string; name: string; specialty: string; qualification: string; experienceYears: number; registrationNo: string; phone: string; email: string; department: string; room: string; consultationFee: number; availability: DoctorAvailability; status: DoctorStatus; schedule?: DaySchedule[] }
   onSave?: () => void
 }
 
@@ -70,6 +148,7 @@ export function DoctorForm({ mode, doctor, onSave }: DoctorFormProps) {
   const navigate = useNavigate()
   const { success, error } = useToast()
   const [values, setValues] = useState<DoctorFormValues>(() => toValues(doctor))
+  const [schedule, setSchedule] = useState<ScheduleRow[]>(() => toScheduleRows(doctor?.schedule))
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
   const [submitting, setSubmitting] = useState(false)
 
@@ -78,6 +157,46 @@ export function DoctorForm({ mode, doctor, onSave }: DoctorFormProps) {
   const set = (k: keyof DoctorFormValues, v: string) => {
     setValues((prev) => ({ ...prev, [k]: v }))
     setErrors((prev) => ({ ...prev, [k]: undefined }))
+  }
+
+  const addScheduleDay = () => {
+    const used = new Set(schedule.map((r) => r.day))
+    const next = WEEKDAY_OPTIONS.find((o) => !used.has(o.value))
+    if (!next) {
+      setErrors((prev) => ({ ...prev, schedule: 'All seven weekdays already have schedule entries.' }))
+      return
+    }
+    setErrors((prev) => ({ ...prev, schedule: undefined }))
+    setSchedule((prev) => [
+      ...prev,
+      {
+        key: `${next.value}-${Date.now()}`,
+        day: next.value,
+        available: true,
+        startTime: '09:00',
+        endTime: '17:00',
+        slots: slotsFromRange('09:00', '17:00'),
+      },
+    ])
+  }
+
+  const removeScheduleDay = (key: string) => {
+    setSchedule((prev) => prev.filter((r) => r.key !== key))
+    setErrors((prev) => ({ ...prev, schedule: undefined }))
+  }
+
+  const updateScheduleDay = (key: string, patch: Partial<ScheduleRow>) => {
+    setSchedule((prev) =>
+      prev.map((row) => {
+        if (row.key !== key) return row
+        const next = { ...row, ...patch }
+        if ('startTime' in patch || 'endTime' in patch) {
+          next.slots = slotsFromRange(next.startTime, next.endTime)
+        }
+        return next
+      }),
+    )
+    setErrors((prev) => ({ ...prev, schedule: undefined }))
   }
 
   const validate = () => {
@@ -89,6 +208,19 @@ export function DoctorForm({ mode, doctor, onSave }: DoctorFormProps) {
     if (!values.phone.trim()) e.phone = 'Phone is required'
     if (values.email && !/^\S+@\S+\.\S+$/.test(values.email)) e.email = 'Enter a valid email'
     if (!values.consultationFee || Number(values.consultationFee) < 0) e.consultationFee = 'Enter a valid fee'
+    if (new Set(schedule.map((r) => r.day)).size !== schedule.length) {
+      e.schedule = 'Each weekday can only appear once in the schedule.'
+    }
+    for (const row of schedule) {
+      if (!row.startTime || !row.endTime) {
+        e.schedule = `${weekdayLabel(row.day)} needs both a start and an end time.`
+        break
+      }
+      if (row.startTime >= row.endTime) {
+        e.schedule = `${weekdayLabel(row.day)} end time must be after its start time.`
+        break
+      }
+    }
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -98,7 +230,7 @@ export function DoctorForm({ mode, doctor, onSave }: DoctorFormProps) {
     if (!validate()) return
     setSubmitting(true)
     try {
-      const input = toDoctorInput(values)
+      const input = toDoctorInput(values, schedule)
       if (isEdit && doctor) {
         await updateDoctor(doctor.id, input)
         success('Doctor updated', `${values.name} saved.`)
@@ -111,7 +243,11 @@ export function DoctorForm({ mode, doctor, onSave }: DoctorFormProps) {
         navigate('/doctors')
       }
     } catch (err) {
-      error('Save failed', err instanceof Error ? err.message : 'Request failed.')
+      const { fieldErrors, toastMessage } = mapApiFieldErrors(err, DOCTOR_API_FIELDS)
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...fieldErrors }))
+      }
+      error('Save failed', toastMessage)
     } finally {
       setSubmitting(false)
     }
@@ -164,7 +300,96 @@ export function DoctorForm({ mode, doctor, onSave }: DoctorFormProps) {
             ))}
           </CardContent>
         </Card>
-        <p className="text-xs text-muted-foreground">Weekly schedule uses a default template for new doctors and can be refined in a later phase.</p>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle className="text-base">Weekly Schedule</CardTitle>
+            <Button type="button" variant="outline" size="sm" onClick={addScheduleDay} disabled={submitting}>
+              <Plus className="mr-1 h-4 w-4" /> Add Day
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {schedule.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No schedule days yet. Use “Add Day” to set a weekday with start and end times.
+              </p>
+            ) : (
+              schedule.map((row) => (
+                <div
+                  key={row.key}
+                  className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-[1.2fr_1fr_1fr_auto_auto] sm:items-end"
+                >
+                  <div>
+                    <Label htmlFor={`df-schedule-day-${row.key}`}>Weekday</Label>
+                    <div className="mt-1.5">
+                      <Select
+                        value={String(row.day)}
+                        onValueChange={(v) => updateScheduleDay(row.key, { day: Number(v) })}
+                        disabled={submitting}
+                      >
+                        <SelectTrigger id={`df-schedule-day-${row.key}`} aria-label={`Weekday for ${weekdayLabel(row.day)}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {WEEKDAY_OPTIONS.map((o) => (
+                            <SelectItem key={o.value} value={String(o.value)}>{o.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor={`df-schedule-start-${row.key}`}>Start Time</Label>
+                    <Input
+                      id={`df-schedule-start-${row.key}`}
+                      type="time"
+                      className="mt-1.5"
+                      value={row.startTime}
+                      onChange={(e) => updateScheduleDay(row.key, { startTime: e.target.value })}
+                      disabled={submitting}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor={`df-schedule-end-${row.key}`}>End Time</Label>
+                    <Input
+                      id={`df-schedule-end-${row.key}`}
+                      type="time"
+                      className="mt-1.5"
+                      value={row.endTime}
+                      onChange={(e) => updateScheduleDay(row.key, { endTime: e.target.value })}
+                      disabled={submitting}
+                    />
+                  </div>
+                  <label className="flex h-9 items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-primary"
+                      checked={row.available}
+                      onChange={(e) => updateScheduleDay(row.key, { available: e.target.checked })}
+                      disabled={submitting}
+                    />
+                    Available
+                  </label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove ${weekdayLabel(row.day)} schedule`}
+                    onClick={() => removeScheduleDay(row.key)}
+                    disabled={submitting}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+              ))
+            )}
+            {errors.schedule && <p role="alert" className="text-xs text-destructive">{errors.schedule}</p>}
+            <p className="text-xs text-muted-foreground">
+              Add or remove weekday entries and set each day’s start and end time. Changes are saved to the doctor schedule via the API.
+            </p>
+          </CardContent>
+        </Card>
+
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" disabled={submitting} onClick={() => navigate(-1)}>Cancel</Button>
           <Button type="submit" disabled={submitting}>{isEdit ? 'Save Changes' : 'Add Doctor'}</Button>

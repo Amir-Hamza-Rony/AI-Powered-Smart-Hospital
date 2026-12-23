@@ -11,13 +11,24 @@ class DoctorScheduleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = DoctorSchedule
-        fields = ("id", "day", "day_display", "is_available", "slots")
+        fields = (
+            "id", "day", "day_display", "is_available",
+            "start_time", "end_time", "slots",
+        )
         read_only_fields = ("id", "day_display")
 
     def validate_slots(self, value):
         if value is not None and not isinstance(value, list):
             raise serializers.ValidationError("Slots must be a list of strings.")
         return value
+
+    def validate(self, attrs):
+        start = attrs.get("start_time", getattr(self.instance, "start_time", None))
+        end = attrs.get("end_time", getattr(self.instance, "end_time", None))
+        if start and end and start >= end:
+            raise serializers.ValidationError(
+                {"end_time": "End time must be after start time."})
+        return attrs
 
 
 class DoctorSerializer(serializers.ModelSerializer):
@@ -64,9 +75,17 @@ class DoctorSerializer(serializers.ModelSerializer):
                 doctor=doctor, day=day,
                 defaults={
                     "is_available": entry.get("is_available", True),
+                    "start_time": entry.get("start_time"),
+                    "end_time": entry.get("end_time"),
                     "slots": entry.get("slots", []),
                 },
             )
+        # A full schedule payload replaces the previous schedule: days omitted
+        # from the payload are removed (so the UI can delete day entries).
+        DoctorSchedule.objects.filter(doctor=doctor).exclude(day__in=seen).delete()
+        # Drop any stale prefetch cache so the response reflects the new rows.
+        if hasattr(doctor, "_prefetched_objects_cache"):
+            doctor._prefetched_objects_cache.pop("schedules", None)
 
     def create(self, validated_data):
         schedules_data = validated_data.pop("schedules", [])

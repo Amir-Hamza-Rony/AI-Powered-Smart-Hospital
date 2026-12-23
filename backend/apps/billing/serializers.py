@@ -183,6 +183,9 @@ class ClaimSerializer(serializers.ModelSerializer):
             "id", "claim_number", "status", "submitted_date",
             "processed_date", "outstanding", "created_at", "updated_at",
         )
+        # The create flow only needs invoice + provider; patient is derived
+        # from the invoice in create() below.
+        extra_kwargs = {"patient": {"required": False}}
 
     def validate(self, attrs):
         claim_amount = attrs.get(

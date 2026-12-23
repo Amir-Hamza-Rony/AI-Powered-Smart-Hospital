@@ -23,6 +23,9 @@ export interface BackendUser {
   role: BackendRole
   is_active: boolean
   date_joined: string
+  /** Role-specific extras (doctor specialty/department for DOCTOR logins). */
+  specialization?: string
+  department?: string
 }
 
 interface LoginPayload {
@@ -76,6 +79,16 @@ export async function updateCurrentUser(input: {
   phone?: string
 }): Promise<BackendUser> {
   return apiFetch<BackendUser>('/auth/me/', { method: 'PATCH', body: input })
+}
+
+export async function changePassword(input: {
+  current_password: string
+  new_password: string
+}): Promise<unknown> {
+  return apiFetch<unknown>('/auth/change-password/', {
+    method: 'POST',
+    body: input,
+  })
 }
 
 export async function logout(refresh: string | null): Promise<void> {

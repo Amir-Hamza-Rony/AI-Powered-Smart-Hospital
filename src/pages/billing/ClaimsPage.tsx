@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 import { INSURANCE_PROVIDERS, formatBDT } from '@/data/billing'
@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ApiErrorState, ApiForbiddenState, ApiLoading } from '@/components/shared/ApiState'
 import { DataPagination } from '@/components/shared/DataPagination'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ClaimsTable } from '@/components/billing/ClaimsTable'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -23,9 +24,12 @@ import {
   decideClaim,
   payClaim,
   deleteClaim,
+  listInvoices,
   type ClaimFilters,
 } from '@/lib/api/billing'
+import type { BackendInvoice } from '@/lib/api/billing'
 import { toClaim } from '@/lib/api/adapters'
+import { getApiErrorMessage, mapApiFieldErrors } from '@/lib/api/errors'
 import { useApiList } from '@/lib/api/hooks'
 import { canManageBilling } from '@/lib/api/hooks'
 import { useAuth } from '@/context/AuthContext'
@@ -35,6 +39,17 @@ const CLAIM_STATUSES: ClaimStatus[] = [
   'Draft', 'Submitted', 'Under Review', 'Approved', 'Partially Approved',
   'Rejected', 'Paid',
 ]
+
+type ClaimField = 'invoice' | 'provider' | 'policyNumber' | 'claimAmount' | 'notes' | 'patient'
+
+const CLAIM_API_FIELDS: Partial<Record<string, ClaimField>> = {
+  invoice: 'invoice',
+  provider: 'provider',
+  policy_number: 'policyNumber',
+  claim_amount: 'claimAmount',
+  notes: 'notes',
+  patient: 'patient',
+}
 
 export function ClaimsPage() {
   const { user } = useAuth()
@@ -52,11 +67,29 @@ export function ClaimsPage() {
   const [approveAmount, setApproveAmount] = useState('')
   const [actionNotes, setActionNotes] = useState('')
   const [submitOpen, setSubmitOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
 
   const [formProvider, setFormProvider] = useState(INSURANCE_PROVIDERS[0])
   const [formAmount, setFormAmount] = useState('')
   const [formNotes, setFormNotes] = useState('')
   const [formInvoiceId, setFormInvoiceId] = useState('')
+  const [claimFieldErrors, setClaimFieldErrors] = useState<Partial<Record<ClaimField, string>>>({})
+  const [invoices, setInvoices] = useState<BackendInvoice[]>([])
+
+  useEffect(() => {
+    let active = true
+    listInvoices({ page_size: 100 })
+      .then((result) => {
+        if (active) setInvoices(result.results)
+      })
+      .catch(() => {
+        if (active) setInvoices([])
+      })
+    return () => { active = false }
+  }, [])
+
+  const clearClaimFieldError = (key: ClaimField) =>
+    setClaimFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
 
   const filters: ClaimFilters = {
     provider: provider !== 'all' ? provider : undefined,
@@ -84,7 +117,7 @@ export function ClaimsPage() {
       list.refresh()
       success('Claim submitted', `${id} moved to Submitted.`)
     } catch (err) {
-      error('Submit failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Submit failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 
@@ -95,7 +128,7 @@ export function ClaimsPage() {
       list.refresh()
       success('Claim under review', `${id} moved to Under Review.`)
     } catch (err) {
-      error('Review failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Review failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 
@@ -119,7 +152,7 @@ export function ClaimsPage() {
       setActionTarget(null)
       success('Claim decided', `${id} moved to ${newStatus}.`)
     } catch (err) {
-      error('Decide failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Decide failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 
@@ -130,7 +163,7 @@ export function ClaimsPage() {
       list.refresh()
       success('Claim paid', `${id} marked Paid.`)
     } catch (err) {
-      error('Pay failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Pay failed', getApiErrorMessage(err, 'Request failed.'))
     }
   }
 
@@ -142,9 +175,10 @@ export function ClaimsPage() {
       return
     }
     if (!formInvoiceId.trim()) {
-      error('Missing invoice', 'Please enter an invoice ID.')
+      error('Missing invoice', 'Please select an invoice from the list.')
       return
     }
+    setClaimFieldErrors({})
     try {
       await createClaim({
         invoice: formInvoiceId.trim(),
@@ -160,7 +194,9 @@ export function ClaimsPage() {
       setFormAmount('')
       setFormNotes('')
     } catch (err) {
-      error('Create failed', err instanceof Error ? err.message : 'Request failed.')
+      const { fieldErrors, toastMessage } = mapApiFieldErrors(err, CLAIM_API_FIELDS)
+      setClaimFieldErrors(fieldErrors)
+      error('Create failed', toastMessage)
     }
   }
 
@@ -171,7 +207,9 @@ export function ClaimsPage() {
       list.refresh()
       success('Claim deleted', `${id} removed.`)
     } catch (err) {
-      error('Delete failed', err instanceof Error ? err.message : 'Request failed.')
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+    } finally {
+      setDeleteTarget(null)
     }
   }
 
@@ -261,7 +299,8 @@ export function ClaimsPage() {
                 setActionNotes('')
               }}
               onPay={canManage ? handlePayClaim : undefined}
-              onDelete={canManage ? handleDeleteClaim : undefined}
+              onDelete={canManage ? (id) => setDeleteTarget(id) : undefined}
+              canManage={canManage}
             />
             <DataPagination
               page={list.page}
@@ -356,28 +395,45 @@ export function ClaimsPage() {
           </DialogHeader>
           <div className="grid gap-3">
             <div className="space-y-1.5">
-              <Label>Invoice ID *</Label>
-              <Input value={formInvoiceId} onChange={(e) => setFormInvoiceId(e.target.value)} placeholder="INV-3002" disabled={list.loading} />
+              <Label>Invoice *</Label>
+              <Select value={formInvoiceId} onValueChange={(v) => { setFormInvoiceId(v); clearClaimFieldError('invoice') }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a real invoice" />
+                </SelectTrigger>
+                <SelectContent>
+                  {invoices.map((inv) => (
+                    <SelectItem key={inv.id} value={inv.id}>
+                      {inv.invoice_number} · {inv.patient_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {claimFieldErrors.invoice && <p className="text-xs text-destructive">{claimFieldErrors.invoice}</p>}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Provider</Label>
-                <Select value={formProvider} onValueChange={setFormProvider} disabled={list.loading}>
+                <Select value={formProvider} onValueChange={(v) => { setFormProvider(v); clearClaimFieldError('provider') }} disabled={list.loading}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {INSURANCE_PROVIDERS.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {claimFieldErrors.provider && <p className="text-xs text-destructive">{claimFieldErrors.provider}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Claim amount (৳)</Label>
-                <Input type="number" min={0} step={0.01} value={formAmount} onChange={(e) => setFormAmount(e.target.value)} placeholder="0.00" disabled={list.loading} />
+                <Input type="number" min={0} step={0.01} value={formAmount} onChange={(e) => { setFormAmount(e.target.value); clearClaimFieldError('claimAmount') }} placeholder="0.00" disabled={list.loading} />
+                {claimFieldErrors.claimAmount && <p className="text-xs text-destructive">{claimFieldErrors.claimAmount}</p>}
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Notes</Label>
-              <Textarea value={formNotes} onChange={(e) => setFormNotes(e.target.value)} rows={2} placeholder="Diagnosis codes, attachments…" disabled={list.loading} />
+              <Textarea value={formNotes} onChange={(e) => { setFormNotes(e.target.value); clearClaimFieldError('notes') }} rows={2} placeholder="Diagnosis codes, attachments…" disabled={list.loading} />
+              {claimFieldErrors.notes && <p className="text-xs text-destructive">{claimFieldErrors.notes}</p>}
             </div>
+            {claimFieldErrors.patient && <p className="text-xs text-destructive">{claimFieldErrors.patient}</p>}
+            {claimFieldErrors.policyNumber && <p className="text-xs text-destructive">{claimFieldErrors.policyNumber}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSubmitOpen(false)} disabled={list.loading}>Cancel</Button>
@@ -385,6 +441,16 @@ export function ClaimsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
+        title={`Delete draft claim ${deleteTarget ?? ''}?`}
+        description="This permanently removes the draft claim. Only Draft claims can be deleted."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (deleteTarget) handleDeleteClaim(deleteTarget) }}
+      />
     </div>
   )
 }

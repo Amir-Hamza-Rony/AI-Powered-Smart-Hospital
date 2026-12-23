@@ -88,11 +88,20 @@ class Command(BaseCommand):
             new_patients += was_created
         summary.append(f"{new_patients} new patient(s)")
 
+        # Link the seeded PATIENT login to the first demo patient profile so
+        # the patient portal has real own records to display.
+        patient_user = User.objects.filter(
+            email="patient@smarthospital.local", role=Role.PATIENT).first()
+        if patient_user is not None and patients:
+            portal_patient = patients[0]
+            if portal_patient.user_id is None:
+                portal_patient.user = patient_user
+                portal_patient.save(update_fields=["user"])
+
         doctor_user = User.objects.filter(email="doctor@smarthospital.local").first()
         doctor, was_created = Doctor.objects.get_or_create(
             registration_no="BMDC-DEMO-001",
             defaults={
-                "user": doctor_user if doctor_user is not None and doctor_user.role == Role.DOCTOR else None,
                 "first_name": "Demo", "last_name": "Doctor",
                 "specialization": "General Medicine", "qualification": "MBBS",
                 "experience_years": 10, "phone": "+8801712000001",
@@ -101,11 +110,17 @@ class Command(BaseCommand):
                 "availability": "Available", "status": "Active",
             },
         )
+        # Link the demo doctor login to the doctor record (idempotent: also
+        # repairs records seeded before the user existed).
+        if doctor is not None and doctor.user_id is None and doctor_user is not None and doctor_user.role == Role.DOCTOR:
+            doctor.user = doctor_user
+            doctor.save(update_fields=["user"])
         summary.append(f"{1 if was_created else 0} new doctor(s)")
         for day in (Weekday.MONDAY, Weekday.TUESDAY, Weekday.WEDNESDAY, Weekday.SATURDAY):
-            DoctorSchedule.objects.get_or_create(
+            DoctorSchedule.objects.update_or_create(
                 doctor=doctor, day=day,
-                defaults={"is_available": True, "slots": ["09:00 AM", "10:30 AM"]})
+                defaults={"is_available": True, "slots": ["09:00 AM", "10:30 AM"],
+                          "start_time": time(9, 0), "end_time": time(17, 0)})
 
         future = timezone.localdate() + timedelta(days=7)
         _, appt_created = Appointment.objects.get_or_create(
@@ -200,6 +215,16 @@ class Command(BaseCommand):
         # (Items are added at dispense time in real flow; seed keeps the
         # record shell so re-runs stay idempotent.)
         summary.append(f"{1 if disp_created else 0} new dispensing record(s)")
+
+        from apps.followups.models import FollowUp, FollowUpStatus, FollowUpType
+
+        _, fu_created = FollowUp.objects.get_or_create(
+            patient=patient, date=today + timedelta(days=7),
+            type=FollowUpType.CONSULTATION,
+            defaults={"doctor": doctor, "prescription": prescription,
+                      "note": "Demo follow-up review after viral fever.",
+                      "status": FollowUpStatus.UPCOMING})
+        summary.append(f"{1 if fu_created else 0} new follow-up(s)")
         return ", ".join(summary)
 
     def _seed_phase11(self):

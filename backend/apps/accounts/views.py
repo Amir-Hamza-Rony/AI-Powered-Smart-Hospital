@@ -17,6 +17,7 @@ from apps.accounts.serializers import (
     AdminUserUpdateSerializer,
     LoginSerializer,
     LogoutSerializer,
+    ProfileSerializer,
     RefreshSerializer,
     RegisterSerializer,
     UserSerializer,
@@ -24,6 +25,7 @@ from apps.accounts.serializers import (
 )
 from apps.audit.utils import log_audit
 from config.drf import error_response, success_response
+from django.contrib.auth import password_validation as password_validation_module
 
 
 def _client_user(request):
@@ -104,9 +106,9 @@ class MeView(APIView):
     permission_classes = [IsAuthenticated]
     serializer_class = UserSerializer
 
-    @extend_schema(responses=UserSerializer)
+    @extend_schema(responses=ProfileSerializer)
     def get(self, request):
-        return success_response(UserSerializer(request.user).data, message="Current user.")
+        return success_response(ProfileSerializer(request.user).data, message="Current user.")
 
     @extend_schema(request=UserUpdateSerializer, responses=UserSerializer)
     def patch(self, request):
@@ -116,6 +118,38 @@ class MeView(APIView):
         log_audit(request.user, "USER_UPDATED", "accounts", f"Profile updated: {request.user.email}.",
                    object_type="User", object_id=str(request.user.id), request=request)
         return success_response(UserSerializer(request.user).data, message="Profile updated.")
+
+
+class ChangePasswordView(APIView):
+    """POST /api/auth/change-password/ — change the current user's password."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=["auth"], summary="Change the current user's password")
+    def post(self, request):
+        current = request.data.get("current_password")
+        new_password = request.data.get("new_password")
+        if not current or not new_password:
+            return error_response(
+                "Current password and new password are required.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        user = request.user
+        if not user.check_password(current):
+            return error_response("Current password is incorrect.", status_code=status.HTTP_400_BAD_REQUEST)
+        try:
+            password_validation_module.validate_password(new_password)
+        except Exception as exc:
+            messages = getattr(exc, "messages", None) or [str(exc)]
+            return error_response(
+                "; ".join(str(m) for m in messages),
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        user.set_password(new_password)
+        user.save()
+        log_audit(user, "USER_PASSWORD_CHANGED", "accounts", f"Password changed for {user.email}.",
+                   object_type="User", object_id=str(user.id), request=request)
+        return success_response(None, message="Password changed.")
 
 
 # USER MANAGEMENT ---------------------------------------------------------------

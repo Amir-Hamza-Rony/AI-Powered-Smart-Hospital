@@ -7,6 +7,7 @@ in later phases — only a free-text ``medical_history`` summary here.
 
 import uuid
 
+from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
 
@@ -43,9 +44,20 @@ class PatientStatus(models.TextChoices):
 
 
 class Patient(models.Model):
-    """Registered patient profile (not a login account — see ``accounts.User``)."""
+    """Registered patient profile.
+
+    Optionally linked to a PATIENT login account via ``user`` so the patient
+    portal can scope data to the signed-in user's own records.
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="patient_profile",
+    )
     first_name = models.CharField(max_length=150)
     last_name = models.CharField(max_length=150)
     date_of_birth = models.DateField()

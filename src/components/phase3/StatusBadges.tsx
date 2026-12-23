@@ -13,7 +13,7 @@ export function PrescriptionStatusBadge({ status }: { status: PrescriptionStatus
 }
 
 export function FollowUpStatusBadge({ status }: { status: FollowUpStatus }) {
-  const variant = status === 'Upcoming' ? 'default' : status === 'Due Today' ? 'destructive' : status === 'Completed' ? 'secondary' : 'outline'
+  const variant = status === 'Upcoming' ? 'default' : status === 'Due Today' ? 'destructive' : status === 'Completed' ? 'secondary' : status === 'Pending' ? 'outline' : 'outline'
   return <Badge variant={variant} className="whitespace-nowrap">{status}</Badge>
 }
 

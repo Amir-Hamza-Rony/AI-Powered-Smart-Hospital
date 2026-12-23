@@ -30,6 +30,9 @@ import type { BackendPatient } from '@/lib/api/patients'
 import type { BackendDoctor } from '@/lib/api/doctors'
 import type { BackendAppointment } from '@/lib/api/appointments'
 import type { BackendClaim } from '@/lib/api/billing'
+import { formatTimeLabel, toTimeInputValue } from '@/lib/time'
+
+const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 /**
  * Centralized backend (snake_case) → frontend (camelCase) mappers for Phase 9.
@@ -247,8 +250,15 @@ export function toDoctor(doctor: BackendDoctor): Doctor {
     patientCount: 0,
     rating: 0,
     schedule: doctor.schedules.map((s) => ({
-      day: String(s.day),
+      day: s.day_display || WEEKDAY_NAMES[s.day] || String(s.day),
+      dayIndex: s.day,
       available: s.is_available,
+      startTime: s.start_time
+        ? toTimeInputValue(s.start_time)
+        : s.slots[0]
+          ? toTimeInputValue(s.slots[0])
+          : '09:00',
+      endTime: s.end_time ? toTimeInputValue(s.end_time) : '17:00',
       slots: s.slots,
     })),
   }
@@ -263,7 +273,7 @@ export function toAppointment(appointment: BackendAppointment): Appointment {
     doctorName: appointment.doctor_name,
     specialty: appointment.specialty,
     date: appointment.date,
-    time: appointment.time,
+    time: formatTimeLabel(appointment.time),
     type: appointment.type,
     status: appointment.status,
     reason: appointment.reason,

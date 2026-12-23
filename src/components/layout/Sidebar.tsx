@@ -4,7 +4,7 @@ import { NAV_GROUPS, ALL_NAV_ITEMS } from '@/config/navigation'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher'
-import { useRole } from '@/context/RoleContext'
+import { useEffectiveRole } from '@/context/AuthContext'
 import { cn } from '@/lib/utils'
 
 interface SidebarProps {
@@ -22,7 +22,7 @@ function isActiveItem(pathname: string, href: string): boolean {
 
 export function SidebarContent({ collapsed, onNavigate }: SidebarProps) {
   const location = useLocation()
-  const { role } = useRole()
+  const { role } = useEffectiveRole()
 
   const visibleGroups = NAV_GROUPS.map((group) => {
     const items = group.items.filter((item) => !item.roles || item.roles.includes(role))

@@ -75,6 +75,11 @@ export interface DaySchedule {
   day: string
   available: boolean
   slots: string[]
+  /** Backend weekday index (0 = Monday … 6 = Sunday) when known. */
+  dayIndex?: number
+  /** 24-hour HH:MM duty window for editable schedules. */
+  startTime?: string
+  endTime?: string
 }
 
 export interface Doctor {
@@ -166,7 +171,7 @@ export interface Medicine {
 }
 
 /* ---------- Phase 3: Follow-ups ---------- */
-export type FollowUpStatus = 'Upcoming' | 'Due Today' | 'Completed' | 'Missed'
+export type FollowUpStatus = 'Pending' | 'Upcoming' | 'Due Today' | 'Completed' | 'Missed'
 
 export interface FollowUp {
   id: string

@@ -60,7 +60,7 @@ export function PrescriptionTable({
                       <Download className="mr-2 h-4 w-4" /> Download
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild className="cursor-pointer">
-                      <Link to={`/prescriptions/${p.id}`}><Pencil className="mr-2 h-4 w-4" /> Edit</Link>
+                      <Link to={`/prescriptions/${p.id}/edit`}><Pencil className="mr-2 h-4 w-4" /> Edit</Link>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

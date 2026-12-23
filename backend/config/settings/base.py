@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "apps.doctors",
     "apps.appointments",
     "apps.prescriptions",
+    "apps.followups",
     "apps.laboratory",
     "apps.pharmacy",
     "apps.billing",

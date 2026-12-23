@@ -114,6 +114,10 @@ export function updateLabTest(id: string, input: Partial<LabTestInput>) {
   return apiFetch<BackendLabTest>(`/laboratory/tests/${id}/`, { method: 'PATCH', body: input })
 }
 
+export function deleteLabTest(id: string) {
+  return apiFetch<never>(`/laboratory/tests/${id}/`, { method: 'DELETE' })
+}
+
 export function listLabOrders(filters: LabOrderFilters = {}) {
   return apiFetch<Page<BackendLabOrder>>(`/laboratory/orders/${toQuery({ ...filters })}`)
 }
@@ -124,6 +128,10 @@ export function getLabOrder(id: string) {
 
 export function createLabOrder(input: LabOrderInput) {
   return apiFetch<BackendLabOrder>('/laboratory/orders/', { method: 'POST', body: input })
+}
+
+export function deleteLabOrder(id: string) {
+  return apiFetch<never>(`/laboratory/orders/${id}/`, { method: 'DELETE' })
 }
 
 export function processLabOrder(id: string) {

@@ -181,3 +181,22 @@ class AppointmentApiTests(APITestCase):
         self._auth(self.doctor_user)
         self.assertEqual(
             self.client.get(reverse("appointments-list")).status_code, status.HTTP_200_OK)
+
+    def test_patient_role_only_sees_own_appointments(self):
+        self.patient.user = self.patient_user
+        self.patient.save(update_fields=["user"])
+        self._auth(self.staff)
+        own = self.client.post(
+            reverse("appointments-list"), self._payload(), format="json").json()["data"]
+        other_patient = make_patient(phone="+8801714000008", nid="198501010008")
+        other = self.client.post(
+            reverse("appointments-list"),
+            self._payload(patient=str(other_patient.id), date=future(9), time="11:00:00"),
+            format="json").json()["data"]
+        self._auth(self.patient_user)
+        response = self.client.get(reverse("appointments-list"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([a["id"] for a in response.json()["results"]], [own["id"]])
+        self.assertEqual(
+            self.client.get(reverse("appointments-detail", args=[other["id"]])).status_code,
+            status.HTTP_404_NOT_FOUND)

@@ -10,6 +10,7 @@ from apps.accounts.permissions import IsStaffUser
 from apps.appointments.models import Appointment, AppointmentStatus
 from apps.appointments.serializers import AppointmentSerializer
 from apps.audit.utils import log_audit
+from apps.patients.scoping import scope_to_patient
 from config.drf import error_response, success_response
 
 
@@ -35,6 +36,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Appointment.objects.select_related("patient", "doctor").all()
+        qs = scope_to_patient(qs, self.request.user)
         patient = self.request.query_params.get("patient")
         if patient:
             qs = qs.filter(patient__id=patient)

@@ -8,6 +8,7 @@ from apps.accounts.models import Role, User
 from apps.audit.models import AuditLog
 from apps.doctors.models import Doctor
 from apps.patients.models import Patient
+from apps.prescriptions.models import Prescription
 
 
 def make_user(email, role, staff=False, superuser=False):
@@ -156,3 +157,40 @@ class PrescriptionApiTests(APITestCase):
             reverse("prescriptions-list"), {"search": "Migraine"}).json()["results"]), 1)
         self.assertEqual(len(self.client.get(
             reverse("prescriptions-list"), {"date": "2026-09-20"}).json()["results"]), 1)
+
+    def test_patient_role_only_sees_own_prescriptions(self):
+        self.patient.user = self.patient_user
+        self.patient.save(update_fields=["user"])
+        self._auth(self.doctor_user)
+        own = self.client.post(
+            reverse("prescriptions-list"), self._payload(), format="json").json()["data"]
+        other_patient = make_patient(phone="+8801715000006", nid="198501010016")
+        other = self.client.post(reverse("prescriptions-list"), self._payload(
+            patient=str(other_patient.id), date="2026-09-21", diagnosis="Migraine",
+            items=[item_payload(medicine_name="Ibuprofen")]), format="json").json()["data"]
+        self._auth(self.patient_user)
+        response = self.client.get(reverse("prescriptions-list"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([p["id"] for p in response.json()["results"]], [own["id"]])
+        self.assertEqual(
+            self.client.get(reverse("prescriptions-detail", args=[other["id"]])).status_code,
+            status.HTTP_404_NOT_FOUND)
+
+    def test_delete_prescription_and_audit(self):
+        self._auth(self.doctor_user)
+        created = self.client.post(
+            reverse("prescriptions-list"), self._payload(), format="json").json()["data"]
+        response = self.client.delete(reverse("prescriptions-detail", args=[created["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertTrue(AuditLog.objects.filter(
+            action="PRESCRIPTION_DELETED", object_id=created["id"]).exists())
+
+    def test_receptionist_cannot_delete_prescription(self):
+        self._auth(self.doctor_user)
+        created = self.client.post(
+            reverse("prescriptions-list"), self._payload(), format="json").json()["data"]
+        self._auth(self.receptionist)
+        self.assertEqual(self.client.delete(
+            reverse("prescriptions-detail", args=[created["id"]])).status_code,
+            status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Prescription.objects.filter(id=created["id"]).exists())
