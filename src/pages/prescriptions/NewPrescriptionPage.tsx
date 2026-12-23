@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { ApiLoading } from '@/components/shared/ApiState'
-import { createPrescription, type PrescriptionItemInput } from '@/lib/api/prescriptions'
+import { ApiErrorState, ApiLoading } from '@/components/shared/ApiState'
+import { createPrescription, getPrescription, updatePrescription, type PrescriptionItemInput } from '@/lib/api/prescriptions'
 import { listActiveDoctorsLookup, listPatientsLookup, type LookupDoctor, type LookupPatient } from '@/lib/api/lookups'
-import { ApiError } from '@/lib/api/client'
+import { mapApiFieldErrors } from '@/lib/api/errors'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -27,12 +27,38 @@ interface MedicineRow {
 
 const EMPTY_MED: MedicineRow = { name: '', strength: '', dosage: '1 tablet', frequency: '3 times daily', duration: '5 days', route: 'Oral', quantity: '10', instructions: 'After meal' }
 
-export function NewPrescriptionPage() {
+type PrescriptionField =
+  | 'patient'
+  | 'doctor'
+  | 'date'
+  | 'diagnosis'
+  | 'chiefComplaint'
+  | 'clinicalNotes'
+  | 'followUpDate'
+  | 'followUpInstructions'
+  | 'items'
+
+const PRESCRIPTION_API_FIELDS: Partial<Record<string, PrescriptionField>> = {
+  patient: 'patient',
+  doctor: 'doctor',
+  date: 'date',
+  diagnosis: 'diagnosis',
+  chief_complaint: 'chiefComplaint',
+  clinical_notes: 'clinicalNotes',
+  follow_up_date: 'followUpDate',
+  follow_up_instructions: 'followUpInstructions',
+  items: 'items',
+}
+
+export function NewPrescriptionPage({ mode = 'create' }: { mode?: 'create' | 'edit' }) {
   const { success, error } = useToast()
   const navigate = useNavigate()
+  const { id } = useParams()
+  const isEdit = mode === 'edit'
   const [patients, setPatients] = useState<LookupPatient[]>([])
   const [doctors, setDoctors] = useState<LookupDoctor[]>([])
   const [lookupsLoading, setLookupsLoading] = useState(true)
+  const [rxError, setRxError] = useState<string | null>(null)
   const [patientId, setPatientId] = useState('')
   const [doctorId, setDoctorId] = useState('')
   const [visitDate, setVisitDate] = useState('2026-10-01')
@@ -44,17 +70,53 @@ export function NewPrescriptionPage() {
   const [followUpDate, setFollowUpDate] = useState('2026-10-15')
   const [followUpInstructions, setFollowUpInstructions] = useState('')
   const [saving, setSaving] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<PrescriptionField, string>>>({})
+
+  const clearFieldError = (key: PrescriptionField) =>
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
 
   useEffect(() => {
     let active = true
-    Promise.all([listPatientsLookup(), listActiveDoctorsLookup()])
-      .then(([patientsPage, doctorsPage]) => {
+    const lookups = Promise.all([listPatientsLookup(), listActiveDoctorsLookup()])
+    const rxPromise = isEdit && id ? getPrescription(id) : Promise.resolve(null)
+    Promise.all([lookups, rxPromise])
+      .then(([[patientsPage, doctorsPage], rx]) => {
         if (!active) return
         setPatients(patientsPage.results)
         setDoctors(doctorsPage.results)
+        if (rx) {
+          setPatientId(rx.patient)
+          setDoctorId(rx.doctor)
+          setVisitDate(rx.date)
+          setComplaint(rx.chief_complaint)
+          setDiagnosis(rx.diagnosis)
+          setNotes(rx.clinical_notes)
+          setMedicines(
+            rx.items.length > 0
+              ? rx.items.map((it) => ({
+                  name: it.medicine_name,
+                  strength: it.strength,
+                  dosage: it.dosage,
+                  frequency: it.frequency,
+                  duration: it.duration,
+                  route: it.route,
+                  quantity: String(it.quantity),
+                  instructions: it.instructions,
+                }))
+              : [{ ...EMPTY_MED }],
+          )
+          setFollowUpRequired(rx.follow_up_required)
+          setFollowUpDate(rx.follow_up_date ?? '')
+          setFollowUpInstructions(rx.follow_up_instructions)
+        }
       })
       .catch(() => {
-        if (active) error('Failed to load lookups', 'Patient/doctor lists could not be loaded.')
+        if (!active) return
+        if (isEdit) setRxError('The prescription or lookup lists could not be loaded.')
+        error(
+          isEdit ? 'Failed to load prescription' : 'Failed to load lookups',
+          isEdit ? 'The prescription could not be loaded.' : 'Patient/doctor lists could not be loaded.',
+        )
       })
       .finally(() => {
         if (active) setLookupsLoading(false)
@@ -62,7 +124,7 @@ export function NewPrescriptionPage() {
     return () => {
       active = false
     }
-  }, [error])
+  }, [error, isEdit, id])
 
   const updateMed = (idx: number, patch: Partial<MedicineRow>) =>
     setMedicines((prev) => prev.map((m, i) => (i === idx ? { ...m, ...patch } : m)))
@@ -82,6 +144,7 @@ export function NewPrescriptionPage() {
       return
     }
     setSaving(true)
+    setFieldErrors({})
     try {
       const items: PrescriptionItemInput[] = medicines.map((m) => ({
         medicine_name: m.name.trim(),
@@ -93,7 +156,7 @@ export function NewPrescriptionPage() {
         quantity: Number(m.quantity),
         instructions: m.instructions,
       }))
-      const created = await createPrescription({
+      const payload = {
         patient: patientId,
         doctor: doctorId,
         date: visitDate,
@@ -105,14 +168,23 @@ export function NewPrescriptionPage() {
         follow_up_date: followUpRequired ? followUpDate || null : null,
         follow_up_instructions: followUpInstructions,
         items,
-      })
-      success('Prescription created', `${created.id} saved.`)
-      navigate(`/prescriptions/${created.id}`)
+      }
+      if (isEdit && id) {
+        const updated = await updatePrescription(id, payload)
+        success('Prescription updated', `${updated.id} saved.`)
+        navigate(`/prescriptions/${updated.id}`)
+      } else {
+        const created = await createPrescription(payload)
+        success('Prescription created', `${created.id} saved.`)
+        navigate(`/prescriptions/${created.id}`)
+      }
     } catch (err) {
-      error(
-        'Failed to create prescription',
-        err instanceof ApiError ? err.message : 'Request failed.',
+      const { fieldErrors: apiFieldErrors, toastMessage } = mapApiFieldErrors(
+        err,
+        PRESCRIPTION_API_FIELDS,
       )
+      setFieldErrors(apiFieldErrors)
+      error(isEdit ? 'Failed to update prescription' : 'Failed to create prescription', toastMessage)
     } finally {
       setSaving(false)
     }
@@ -121,12 +193,14 @@ export function NewPrescriptionPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="New Prescription"
-        description="Create a prescription linked to a real patient and doctor."
+        title={isEdit ? 'Edit Prescription' : 'New Prescription'}
+        description={isEdit ? 'Update the prescription details and medicine items.' : 'Create a prescription linked to a real patient and doctor.'}
         actions={<Button variant="outline" size="sm" asChild><Link to="/prescriptions"><ArrowLeft className="mr-1 h-4 w-4" /> Back</Link></Button>}
       />
       {lookupsLoading ? (
         <ApiLoading label="Loading patients and doctors…" />
+      ) : rxError ? (
+        <ApiErrorState message={rxError} onRetry={() => window.location.reload()} />
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <Card>
@@ -134,33 +208,39 @@ export function NewPrescriptionPage() {
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div className="space-y-1.5">
                 <Label>Patient *</Label>
-                <Select value={patientId} onValueChange={setPatientId}>
+                <Select value={patientId} onValueChange={(v) => { setPatientId(v); clearFieldError('patient') }}>
                   <SelectTrigger><SelectValue placeholder="Select patient" /></SelectTrigger>
                   <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} ({p.phone})</SelectItem>)}</SelectContent>
                 </Select>
+                {fieldErrors.patient && <p className="text-xs text-destructive">{fieldErrors.patient}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Doctor *</Label>
-                <Select value={doctorId} onValueChange={setDoctorId}>
+                <Select value={doctorId} onValueChange={(v) => { setDoctorId(v); clearFieldError('doctor') }}>
                   <SelectTrigger><SelectValue placeholder="Select doctor" /></SelectTrigger>
                   <SelectContent>{doctors.map((d) => <SelectItem key={d.id} value={d.id}>{d.name} · {d.specialization}</SelectItem>)}</SelectContent>
                 </Select>
+                {fieldErrors.doctor && <p className="text-xs text-destructive">{fieldErrors.doctor}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Visit Date</Label>
-                <Input type="date" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} />
+                <Input type="date" value={visitDate} onChange={(e) => { setVisitDate(e.target.value); clearFieldError('date') }} />
+                {fieldErrors.date && <p className="text-xs text-destructive">{fieldErrors.date}</p>}
               </div>
               <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
                 <Label>Chief Complaint</Label>
-                <Input value={complaint} onChange={(e) => setComplaint(e.target.value)} placeholder="e.g. Fever and sore throat for 3 days" />
+                <Input value={complaint} onChange={(e) => { setComplaint(e.target.value); clearFieldError('chiefComplaint') }} placeholder="e.g. Fever and sore throat for 3 days" />
+                {fieldErrors.chiefComplaint && <p className="text-xs text-destructive">{fieldErrors.chiefComplaint}</p>}
               </div>
               <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
                 <Label>Diagnosis *</Label>
-                <Input value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} placeholder="e.g. Acute pharyngitis" />
+                <Input value={diagnosis} onChange={(e) => { setDiagnosis(e.target.value); clearFieldError('diagnosis') }} placeholder="e.g. Acute pharyngitis" />
+                {fieldErrors.diagnosis && <p className="text-xs text-destructive">{fieldErrors.diagnosis}</p>}
               </div>
               <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
                 <Label>Clinical Notes</Label>
-                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Examination findings, advice…" rows={3} />
+                <Textarea value={notes} onChange={(e) => { setNotes(e.target.value); clearFieldError('clinicalNotes') }} placeholder="Examination findings, advice…" rows={3} />
+                {fieldErrors.clinicalNotes && <p className="text-xs text-destructive">{fieldErrors.clinicalNotes}</p>}
               </div>
             </CardContent>
           </Card>
@@ -171,6 +251,7 @@ export function NewPrescriptionPage() {
               <Button type="button" size="sm" variant="outline" onClick={() => setMedicines((p) => [...p, { ...EMPTY_MED }])}><Plus className="mr-1 h-4 w-4" /> Add Medicine</Button>
             </CardHeader>
             <CardContent className="space-y-3">
+              {fieldErrors.items && <p role="alert" className="text-xs text-destructive">{fieldErrors.items}</p>}
               {medicines.map((m, idx) => (
                 <div key={idx} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-1.5 lg:col-span-2"><Label>Medicine name *</Label><Input value={m.name} onChange={(e) => updateMed(idx, { name: e.target.value })} placeholder="Paracetamol" /></div>
@@ -199,8 +280,12 @@ export function NewPrescriptionPage() {
                   <SelectContent><SelectItem value="yes">Yes</SelectItem><SelectItem value="no">No</SelectItem></SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5"><Label>Follow-up date</Label><Input type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} disabled={!followUpRequired} /></div>
-              <div className="space-y-1.5"><Label>Follow-up instructions</Label><Input value={followUpInstructions} onChange={(e) => setFollowUpInstructions(e.target.value)} placeholder="Bring reports…" disabled={!followUpRequired} /></div>
+              <div className="space-y-1.5"><Label>Follow-up date</Label><Input type="date" value={followUpDate} onChange={(e) => { setFollowUpDate(e.target.value); clearFieldError('followUpDate') }} disabled={!followUpRequired} />
+                {fieldErrors.followUpDate && <p className="text-xs text-destructive">{fieldErrors.followUpDate}</p>}
+              </div>
+              <div className="space-y-1.5"><Label>Follow-up instructions</Label><Input value={followUpInstructions} onChange={(e) => { setFollowUpInstructions(e.target.value); clearFieldError('followUpInstructions') }} placeholder="Bring reports…" disabled={!followUpRequired} />
+                {fieldErrors.followUpInstructions && <p className="text-xs text-destructive">{fieldErrors.followUpInstructions}</p>}
+              </div>
             </CardContent>
           </Card>
 
@@ -208,8 +293,8 @@ export function NewPrescriptionPage() {
             <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs text-muted-foreground">
               <p>Doctor signature placeholder — name &amp; registration auto-filled from selected doctor on submit.</p>
               <div className="flex gap-2">
-                <Button type="button" variant="outline" asChild><Link to="/prescriptions">Cancel</Link></Button>
-                <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save Prescription'}</Button>
+                <Button type="button" variant="outline" asChild><Link to={isEdit && id ? `/prescriptions/${id}` : '/prescriptions'}>Cancel</Link></Button>
+                <Button type="submit" disabled={saving}>{saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Save Prescription'}</Button>
               </div>
             </CardContent>
           </Card>

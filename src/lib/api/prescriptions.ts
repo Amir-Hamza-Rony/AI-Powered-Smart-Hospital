@@ -107,3 +107,7 @@ export function completePrescription(id: string) {
 export function cancelPrescription(id: string) {
   return updatePrescription(id, { status: 'Cancelled' })
 }
+
+export function deletePrescription(id: string) {
+  return apiFetch<never>(`/prescriptions/${id}/`, { method: 'DELETE' })
+}

@@ -7,7 +7,7 @@ import type { BillingCategory, InvoiceServiceType, PaymentMethod } from '@/data/
 import { createInvoice, createPayment, getInvoice, issueInvoice, updateInvoice } from '@/lib/api/billing'
 import { listPatientsLookup, type LookupPatient } from '@/lib/api/lookups'
 import { toInvoice } from '@/lib/api/adapters'
-import { ApiError } from '@/lib/api/client'
+import { mapApiFieldErrors } from '@/lib/api/errors'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ApiLoading } from '@/components/shared/ApiState'
@@ -28,6 +28,18 @@ interface DraftItem {
 }
 
 const EMPTY_ITEM: DraftItem = { name: '', category: 'Consultation', quantity: '1', unitPrice: '', discount: '0', tax: '0' }
+
+type InvoiceField = 'patient' | 'serviceType' | 'issueDate' | 'dueDate' | 'terms' | 'notes' | 'items'
+
+const INVOICE_API_FIELDS: Partial<Record<string, InvoiceField>> = {
+  patient: 'patient',
+  service_type: 'serviceType',
+  issue_date: 'issueDate',
+  due_date: 'dueDate',
+  payment_terms: 'terms',
+  notes: 'notes',
+  items: 'items',
+}
 
 function calcRow(r: DraftItem) {
   const qty = Number(r.quantity) || 0
@@ -57,6 +69,10 @@ export function CreateInvoicePage() {
   const [paidAmount, setPaidAmount] = useState('0')
   const [reference, setReference] = useState('')
   const [saving, setSaving] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<InvoiceField, string>>>({})
+
+  const clearFieldError = (key: InvoiceField) =>
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
 
   // Edit mode only supports Draft invoices: preload, then PATCH.
   useEffect(() => {
@@ -101,8 +117,10 @@ export function CreateInvoicePage() {
   const paid = Number(paidAmount) || 0
   const due = Math.max(0, grandTotal - paid)
 
-  const updateItem = (idx: number, patch: Partial<DraftItem>) =>
+  const updateItem = (idx: number, patch: Partial<DraftItem>) => {
     setItems((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
+    clearFieldError('items')
+  }
 
   const buildItems = () => {
     if (items.some((r) => !r.name.trim() || !(Number(r.unitPrice) > 0))) {
@@ -136,6 +154,7 @@ export function CreateInvoicePage() {
       return
     }
     setSaving(true)
+    setFieldErrors({})
     try {
       if (editing) {
         const updated = await updateInvoice(editing, {
@@ -178,7 +197,12 @@ export function CreateInvoicePage() {
       success(asDraft ? 'Draft saved' : 'Invoice created', `${created.invoice_number} · backend totals authoritative.`)
       navigate(`/billing/invoices/${created.id}`)
     } catch (err) {
-      error('Save failed', err instanceof ApiError ? err.message : 'Request failed.')
+      const { fieldErrors: apiFieldErrors, toastMessage } = mapApiFieldErrors(
+        err,
+        INVOICE_API_FIELDS,
+      )
+      setFieldErrors(apiFieldErrors)
+      error('Save failed', toastMessage)
     } finally {
       setSaving(false)
     }
@@ -220,7 +244,7 @@ export function CreateInvoicePage() {
               <CardContent className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Patient *</Label>
-                  <Select value={patientId} onValueChange={setPatientId}>
+                  <Select value={patientId} onValueChange={(v) => { setPatientId(v); clearFieldError('patient') }}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select patient" />
                     </SelectTrigger>
@@ -232,6 +256,7 @@ export function CreateInvoicePage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldErrors.patient && <p className="text-xs text-destructive">{fieldErrors.patient}</p>}
                   {patient && (
                     <p className="text-xs text-muted-foreground">
                       {patient.phone}
@@ -240,7 +265,7 @@ export function CreateInvoicePage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Service type</Label>
-                  <Select value={serviceType} onValueChange={(v) => setServiceType(v as InvoiceServiceType)}>
+                  <Select value={serviceType} onValueChange={(v) => { setServiceType(v as InvoiceServiceType); clearFieldError('serviceType') }}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -252,10 +277,11 @@ export function CreateInvoicePage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldErrors.serviceType && <p className="text-xs text-destructive">{fieldErrors.serviceType}</p>}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Payment terms</Label>
-                  <Select value={terms} onValueChange={setTerms}>
+                  <Select value={terms} onValueChange={(v) => { setTerms(v); clearFieldError('terms') }}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -267,18 +293,22 @@ export function CreateInvoicePage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldErrors.terms && <p className="text-xs text-destructive">{fieldErrors.terms}</p>}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Issue date</Label>
-                  <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+                  <Input type="date" value={issueDate} onChange={(e) => { setIssueDate(e.target.value); clearFieldError('issueDate') }} />
+                  {fieldErrors.issueDate && <p className="text-xs text-destructive">{fieldErrors.issueDate}</p>}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Due date</Label>
-                  <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                  <Input type="date" value={dueDate} onChange={(e) => { setDueDate(e.target.value); clearFieldError('dueDate') }} />
+                  {fieldErrors.dueDate && <p className="text-xs text-destructive">{fieldErrors.dueDate}</p>}
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Notes</Label>
-                  <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Optional invoice note…" />
+                  <Textarea value={notes} onChange={(e) => { setNotes(e.target.value); clearFieldError('notes') }} rows={2} placeholder="Optional invoice note…" />
+                  {fieldErrors.notes && <p className="text-xs text-destructive">{fieldErrors.notes}</p>}
                 </div>
               </CardContent>
             </Card>
@@ -291,6 +321,7 @@ export function CreateInvoicePage() {
                 </Button>
               </CardHeader>
               <CardContent className="space-y-3">
+                {fieldErrors.items && <p role="alert" className="text-xs text-destructive">{fieldErrors.items}</p>}
                 {items.map((r, idx) => (
                   <div key={idx} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2 lg:grid-cols-3">
                     <div className="space-y-1.5 sm:col-span-2">

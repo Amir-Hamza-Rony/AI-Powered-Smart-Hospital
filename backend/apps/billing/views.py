@@ -9,8 +9,13 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsStaffUser
+from apps.accounts.permissions import (
+    IsBillingManager,
+    IsBillingStaff,
+    IsPatient,
+)
 from apps.audit.utils import log_audit
 from apps.billing.models import (
     PAYABLE_STATUSES,
@@ -33,7 +38,9 @@ from apps.billing.serializers import (
     PaymentCancelSerializer,
     PaymentSerializer,
 )
+from apps.patients.scoping import linked_patient
 from config.drf import error_response, success_response
+from config.mixins import ProtectedDeleteMixin
 
 SERVICE_TO_LEDGER = {
     ServiceType.CONSULTATION: LedgerType.CONSULTATION_REVENUE,
@@ -66,7 +73,7 @@ def _ledger_type_for(invoice: Invoice, payment: Payment) -> str:
 
 
 @extend_schema(tags=["invoices"], summary="Invoice management")
-class InvoiceViewSet(viewsets.ModelViewSet):
+class InvoiceViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Itemized invoices with server-derived totals.
 
     Read/write: internal staff (patient self-service billing is a later
@@ -76,7 +83,11 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     serializer_class = InvoiceSerializer
     lookup_field = "id"
     lookup_value_regex = "[0-9a-f-]{36}"
-    permission_classes = [IsStaffUser]
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsBillingStaff()]
+        return [IsBillingManager()]
 
     def get_queryset(self):
         qs = Invoice.objects.select_related("patient").prefetch_related(
@@ -138,7 +149,8 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         if instance.status != InvoiceStatus.DRAFT or instance.payments.exists():
             from rest_framework.exceptions import ValidationError
 
-            raise ValidationError("Only Draft invoices without payments can be deleted.")
+            raise ValidationError(
+                {"detail": "Only Draft invoices without payments can be deleted."})
         number = instance.invoice_number
         invoice_id = str(instance.id)
         instance.delete()
@@ -201,7 +213,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
     serializer_class = PaymentSerializer
     lookup_field = "id"
     lookup_value_regex = "[0-9a-f-]{36}"
-    permission_classes = [IsStaffUser]
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsBillingStaff()]
+        return [IsBillingManager()]
 
     def get_queryset(self):
         qs = Payment.objects.select_related("invoice", "patient").all()
@@ -326,7 +342,7 @@ class LedgerViewSet(viewsets.ReadOnlyModelViewSet):
     """Immutable financial ledger. No create/update/delete API."""
 
     serializer_class = LedgerSerializer
-    permission_classes = [IsStaffUser]
+    permission_classes = [IsBillingStaff]
 
     def get_queryset(self):
         qs = RevenueTransaction.objects.select_related(
@@ -372,7 +388,11 @@ class ClaimViewSet(viewsets.ModelViewSet):
     serializer_class = ClaimSerializer
     lookup_field = "id"
     lookup_value_regex = "[0-9a-f-]{36}"
-    permission_classes = [IsStaffUser]
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsBillingStaff()]
+        return [IsBillingManager()]
 
     def get_queryset(self):
         qs = Claim.objects.select_related("patient", "invoice").all()
@@ -426,7 +446,7 @@ class ClaimViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         if instance.status != ClaimStatus.DRAFT:
             from rest_framework.exceptions import ValidationError
-            raise ValidationError("Only Draft claims can be deleted.")
+            raise ValidationError({"detail": "Only Draft claims can be deleted."})
         number = instance.claim_number
         claim_id = str(instance.id)
         instance.delete()
@@ -546,3 +566,50 @@ class ClaimViewSet(viewsets.ModelViewSet):
                    f"(approved {claim.approved_amount}).",
                    object_type="Claim", object_id=str(claim.id), request=request)
         return success_response(ClaimSerializer(claim).data, message="Claim paid.")
+
+
+@extend_schema(tags=["billing"], summary="Own invoice dues summary (patient portal)")
+class PatientBillingSummaryView(APIView):
+    """Read-only dues summary scoped to the signed-in patient's own profile."""
+
+    permission_classes = [IsPatient]
+
+    def get(self, request):
+        patient = linked_patient(request.user)
+        if patient is None:
+            return success_response({
+                "patient": None,
+                "outstanding_dues": "0.00",
+                "unpaid_invoices": 0,
+                "total_invoices": 0,
+                "invoices": [],
+            }, message="Patient billing summary retrieved.")
+        invoices = list(
+            Invoice.objects.filter(patient=patient)
+            .exclude(status=InvoiceStatus.CANCELLED)
+            .order_by("-issue_date", "-created_at")
+        )
+        unpaid = [
+            inv for inv in invoices
+            if inv.status != InvoiceStatus.PAID and inv.due_amount > 0
+        ]
+        outstanding = sum((inv.due_amount for inv in invoices), Decimal("0.00"))
+        return success_response({
+            "patient": str(patient.id),
+            "outstanding_dues": f"{outstanding:.2f}",
+            "unpaid_invoices": len(unpaid),
+            "total_invoices": len(invoices),
+            "invoices": [
+                {
+                    "id": str(inv.id),
+                    "invoice_number": inv.invoice_number,
+                    "status": inv.status,
+                    "total": f"{inv.total:.2f}",
+                    "paid_amount": f"{inv.paid_amount:.2f}",
+                    "due_amount": f"{inv.due_amount:.2f}",
+                    "issue_date": inv.issue_date.isoformat(),
+                    "due_date": inv.due_date.isoformat(),
+                }
+                for inv in unpaid
+            ],
+        }, message="Patient billing summary retrieved.")

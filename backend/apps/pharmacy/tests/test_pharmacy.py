@@ -248,3 +248,41 @@ class PharmacyApiTests(APITestCase):
             reverse("dispensing-list"),
             self._dispensing_payload(prescription, medicine),
             format="json").status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_medicine_delete_without_links_and_audit(self):
+        medicine = make_medicine()
+        self._auth(self.pharmacist)
+        response = self.client.delete(reverse("medicines-detail", args=[str(medicine.id)]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Medicine.objects.filter(id=medicine.id).exists())
+        self.assertTrue(AuditLog.objects.filter(
+            action="MEDICINE_DELETED", object_id=str(medicine.id)).exists())
+
+    def test_medicine_delete_with_dispensing_link_rejected(self):
+        medicine = make_medicine()
+        make_batch(medicine)
+        prescription = make_prescription(self.patient, self.doctor)
+        self._auth(self.pharmacist)
+        created = self.client.post(
+            reverse("dispensing-list"),
+            self._dispensing_payload(prescription, medicine),
+            format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        response = self.client.delete(reverse("medicines-detail", args=[str(medicine.id)]))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        message = response.json()["message"]
+        self.assertIn("Cannot delete", message)
+        self.assertIn("linked records exist", message)
+        self.assertTrue(Medicine.objects.filter(id=medicine.id).exists())
+
+    def test_batch_delete_and_patient_forbidden(self):
+        medicine = make_medicine()
+        batch = make_batch(medicine)
+        self._auth(self.patient_user)
+        self.assertEqual(self.client.delete(
+            reverse("batches-detail", args=[str(batch.id)])).status_code,
+            status.HTTP_403_FORBIDDEN)
+        self._auth(self.pharmacist)
+        response = self.client.delete(reverse("batches-detail", args=[str(batch.id)]))
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(MedicineBatch.objects.filter(id=batch.id).exists())

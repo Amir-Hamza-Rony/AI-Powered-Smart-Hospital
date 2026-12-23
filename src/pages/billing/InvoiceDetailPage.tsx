@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, HandCoins, Pencil, Printer, XCircle } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Download, HandCoins, Pencil, Printer, Trash2, XCircle } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { HOSPITAL_INFO, formatBDT } from '@/data/billing'
@@ -10,20 +10,23 @@ import { ApiErrorState, ApiLoading } from '@/components/shared/ApiState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { InvoiceStatusBadge, PaymentStatusBadge } from '@/components/billing/BillingStatusBadges'
 import { RecordPaymentDialog } from '@/components/billing/RecordPaymentDialog'
-import { cancelInvoice, getInvoice, listPayments } from '@/lib/api/billing'
+import { cancelInvoice, deleteInvoice, getInvoice, listPayments } from '@/lib/api/billing'
 import { toInvoice, toPayment } from '@/lib/api/adapters'
 import { canManageBilling, useApiDetail } from '@/lib/api/hooks'
-import { ApiError } from '@/lib/api/client'
+import { getApiErrorMessage } from '@/lib/api/errors'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 export function InvoiceDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { user } = useAuth()
   const { success, error } = useToast()
   const [payOpen, setPayOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const detail = useApiDetail(() => getInvoice(id ?? ''), [id])
   const [historyNonce, setHistoryNonce] = useState(0)
   const history = useApiDetail(
@@ -48,7 +51,22 @@ export function InvoiceDetailPage() {
       setCancelOpen(false)
       refreshAll()
     } catch (err) {
-      error('Cancel failed', err instanceof ApiError ? err.message : 'Request failed.')
+      error('Cancel failed', getApiErrorMessage(err, 'Request failed.'))
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!inv) return
+    setDeleting(true)
+    try {
+      await deleteInvoice(inv.id)
+      success('Invoice deleted', `${inv.invoiceNumber ?? inv.id} removed.`)
+      navigate('/billing/invoices')
+    } catch (err) {
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+      setDeleteOpen(false)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -132,6 +150,16 @@ export function InvoiceDetailPage() {
             {cancellable && (
               <Button variant="destructive" size="sm" onClick={() => setCancelOpen(true)}>
                 <XCircle className="mr-1 h-4 w-4" /> Cancel
+              </Button>
+            )}
+            {manageable && inv.status === 'Draft' && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="mr-1 h-4 w-4" /> Delete
               </Button>
             )}
           </>
@@ -260,6 +288,15 @@ export function InvoiceDetailPage() {
         confirmLabel="Cancel Invoice"
         destructive
         onConfirm={confirmCancel}
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Delete draft invoice ${inv.invoiceNumber ?? inv.id}?`}
+        description="This permanently removes the draft invoice and its line items. This action cannot be undone."
+        confirmLabel={deleting ? 'Deleting…' : 'Delete'}
+        destructive
+        onConfirm={confirmDelete}
       />
     </div>
   )

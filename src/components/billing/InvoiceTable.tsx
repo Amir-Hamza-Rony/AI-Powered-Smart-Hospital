@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Eye, MoreHorizontal, Pencil, Printer, Download, HandCoins } from 'lucide-react'
+import { Eye, MoreHorizontal, Pencil, Printer, Download, HandCoins, Trash2 } from 'lucide-react'
 import type { Invoice } from '@/data/types'
 import { formatBDT } from '@/data/billing'
 import { InvoiceStatusBadge } from '@/components/billing/BillingStatusBadges'
@@ -12,11 +12,15 @@ export function InvoiceTable({
   onRecordPayment,
   onPrint,
   onDownload,
+  onDelete,
+  canManage = false,
 }: {
   invoices: Invoice[]
   onRecordPayment: (inv: Invoice) => void
   onPrint: (inv: Invoice) => void
   onDownload: (inv: Invoice) => void
+  onDelete?: (inv: Invoice) => void
+  canManage?: boolean
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
@@ -56,7 +60,12 @@ export function InvoiceTable({
               <TableCell className="text-right">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={`Actions for ${inv.id}`}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Actions for ${inv.id}`}
+                      title={canManage && inv.status !== 'Draft' ? 'Delete is only available for Draft invoices' : undefined}
+                    >
                       <MoreHorizontal className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -80,6 +89,11 @@ export function InvoiceTable({
                     <DropdownMenuItem className="cursor-pointer" onClick={() => onDownload(inv)}>
                       <Download className="mr-2 h-4 w-4" /> Download
                     </DropdownMenuItem>
+                    {canManage && inv.status === 'Draft' && onDelete && (
+                      <DropdownMenuItem className="cursor-pointer text-destructive focus:text-destructive" onClick={() => onDelete(inv)}>
+                        <Trash2 className="mr-2 h-4 w-4" /> Delete
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </TableCell>

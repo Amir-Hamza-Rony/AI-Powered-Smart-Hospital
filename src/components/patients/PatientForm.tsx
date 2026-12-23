@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { createPatient, updatePatient, type PatientInput } from '@/lib/api/patients'
+import { mapApiFieldErrors } from '@/lib/api/errors'
 
 export interface PatientFormValues {
   firstName: string
@@ -44,6 +45,25 @@ function toValues(p?: Patient): PatientFormValues {
     allergies: p.allergies.join(', '), chronicConditions: p.chronicConditions.join(', '),
     notes: p.notes, status: p.status,
   }
+}
+
+const PATIENT_API_FIELDS: Partial<Record<string, keyof PatientFormValues>> = {
+  first_name: 'firstName',
+  last_name: 'lastName',
+  date_of_birth: 'dob',
+  gender: 'gender',
+  blood_group: 'bloodGroup',
+  phone: 'phone',
+  email: 'email',
+  nid: 'nid',
+  address: 'address',
+  emergency_contact: 'emergencyContact',
+  emergency_phone: 'emergencyPhone',
+  allergies: 'allergies',
+  chronic_conditions: 'chronicConditions',
+  medical_history: 'notes',
+  notes: 'notes',
+  status: 'status',
 }
 
 function splitList(v: string) {
@@ -99,6 +119,7 @@ export function PatientForm({ mode, patient, onSave }: PatientFormProps) {
     if (!values.phone.trim()) e.phone = 'Phone is required'
     else if (values.phone.replace(/\D/g, '').length < 7) e.phone = 'Enter a valid phone number'
     if (values.email && !/^\S+@\S+\.\S+$/.test(values.email)) e.email = 'Enter a valid email address'
+    if (!values.emergencyContact.trim()) e.emergencyContact = 'Emergency contact name is required'
     if (!values.emergencyPhone.trim()) e.emergencyPhone = 'Emergency phone is required'
     setErrors(e)
     return Object.keys(e).length === 0
@@ -122,7 +143,11 @@ export function PatientForm({ mode, patient, onSave }: PatientFormProps) {
         navigate('/patients')
       }
     } catch (err) {
-      error('Save failed', err instanceof Error ? err.message : 'Request failed.')
+      const { fieldErrors, toastMessage } = mapApiFieldErrors(err, PATIENT_API_FIELDS)
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...fieldErrors }))
+      }
+      error('Save failed', toastMessage)
     } finally {
       setSubmitting(false)
     }
@@ -179,7 +204,7 @@ export function PatientForm({ mode, patient, onSave }: PatientFormProps) {
             {field('phone', 'Phone *', <Input id="pf-phone" value={values.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+880 1XXX-XXXXXX" />)}
             {field('email', 'Email', <Input id="pf-email" type="email" value={values.email} onChange={(e) => set('email', e.target.value)} placeholder="name@mail.com" />)}
             {field('address', 'Address', <Input id="pf-address" value={values.address} onChange={(e) => set('address', e.target.value)} placeholder="House, Road, Area, City" />, true)}
-            {field('emergencyContact', 'Emergency Contact', <Input id="pf-emergencyContact" value={values.emergencyContact} onChange={(e) => set('emergencyContact', e.target.value)} placeholder="Name (Relation)" />)}
+            {field('emergencyContact', 'Emergency Contact Name *', <Input id="pf-emergencyContact" value={values.emergencyContact} onChange={(e) => set('emergencyContact', e.target.value)} placeholder="Name (Relation)" />)}
             {field('emergencyPhone', 'Emergency Contact Phone *', <Input id="pf-emergencyPhone" value={values.emergencyPhone} onChange={(e) => set('emergencyPhone', e.target.value)} placeholder="+880 1XXX-XXXXXX" />)}
           </CardContent>
         </Card>

@@ -135,7 +135,17 @@ export function canManageInventory(role: BackendRole | null): boolean {
 }
 
 export function canManageBilling(role: BackendRole | null): boolean {
-  return isStaffRole(role)
+  return role === 'SUPER_ADMIN' || role === 'RECEPTIONIST'
+}
+
+export function canViewBilling(role: BackendRole | null): boolean {
+  return (
+    role === 'SUPER_ADMIN' ||
+    role === 'DOCTOR' ||
+    role === 'NURSE' ||
+    role === 'RECEPTIONIST' ||
+    role === 'PHARMACIST'
+  )
 }
 
 export function canUseTriage(role: BackendRole | null): boolean {

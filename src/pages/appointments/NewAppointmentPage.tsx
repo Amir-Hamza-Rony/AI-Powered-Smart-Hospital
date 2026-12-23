@@ -10,7 +10,7 @@ export function NewAppointmentPage() {
       <Button variant="ghost" size="sm" asChild className="w-fit">
         <Link to="/appointments"><ArrowLeft className="mr-1 h-4 w-4" /> Back to appointments</Link>
       </Button>
-      <PageHeader title="New Appointment" description="Book a visit · frontend-only, updates the local mock list" />
+      <PageHeader title="New Appointment" description="Book a visit and save it to the hospital schedule" />
       <AppointmentForm />
     </div>
   )

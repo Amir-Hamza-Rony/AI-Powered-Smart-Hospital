@@ -82,6 +82,8 @@ class DoctorSchedule(models.Model):
     doctor = models.ForeignKey(Doctor, on_delete=models.CASCADE, related_name="schedules")
     day = models.IntegerField(choices=Weekday.choices)
     is_available = models.BooleanField(default=True)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
     slots = models.JSONField(default=list, blank=True, help_text="Time-slot labels, e.g. ['09:00 AM'].")
 
     class Meta:

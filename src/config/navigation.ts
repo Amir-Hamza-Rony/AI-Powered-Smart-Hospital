@@ -42,12 +42,13 @@ export interface NavGroup {
   items: NavItem[]
 }
 
-const STAFF: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist']
+const STAFF: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'pathologist']
+const BILLING: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist']
 const CLINICAL: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist']
 const RX_CLINICAL: MockRole[] = ['admin', 'doctor']
 const ANALYTICS: MockRole[] = ['admin', 'doctor']
 const REVIEW: MockRole[] = ['admin', 'doctor']
-const ALL: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'patient']
+const ALL: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'pathologist', 'patient']
 const ADMIN_ONLY: MockRole[] = ['admin']
 
 export const NAV_GROUPS: NavGroup[] = [
@@ -61,7 +62,10 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: 'Doctor Management',
-    items: [{ title: 'Doctors', href: '/doctors', icon: Stethoscope, roles: STAFF }],
+    items: [
+      { title: 'Doctors', href: '/doctors', icon: Stethoscope, roles: STAFF },
+      { title: 'Users', href: '/users', icon: Users, roles: ADMIN_ONLY },
+    ],
   },
   {
     label: 'Appointments',
@@ -95,12 +99,12 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Billing',
     items: [
-      { title: 'Billing Dashboard', href: '/billing', icon: Receipt, roles: STAFF },
-      { title: 'Invoices', href: '/billing/invoices', icon: FileText, roles: STAFF },
-      { title: 'Payments', href: '/billing/payments', icon: CreditCard, roles: STAFF },
-      { title: 'Outstanding Dues', href: '/billing/dues', icon: Wallet, roles: STAFF },
-      { title: 'Insurance Claims', href: '/billing/claims', icon: ShieldCheck, roles: STAFF },
-      { title: 'Financial Ledger', href: '/billing/ledger', icon: BookOpen, roles: STAFF },
+      { title: 'Billing Dashboard', href: '/billing', icon: Receipt, roles: BILLING },
+      { title: 'Invoices', href: '/billing/invoices', icon: FileText, roles: BILLING },
+      { title: 'Payments', href: '/billing/payments', icon: CreditCard, roles: BILLING },
+      { title: 'Outstanding Dues', href: '/billing/dues', icon: Wallet, roles: BILLING },
+      { title: 'Insurance Claims', href: '/billing/claims', icon: ShieldCheck, roles: BILLING },
+      { title: 'Financial Ledger', href: '/billing/ledger', icon: BookOpen, roles: BILLING },
     ],
   },
   {

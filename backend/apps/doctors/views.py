@@ -10,10 +10,11 @@ from apps.audit.utils import log_audit
 from apps.doctors.models import Doctor, DoctorAvailability, DoctorStatus
 from apps.doctors.serializers import DoctorSerializer
 from config.drf import success_response
+from config.mixins import ProtectedDeleteMixin
 
 
 @extend_schema(tags=["doctors"], summary="Doctor roster management")
-class DoctorViewSet(viewsets.ModelViewSet):
+class DoctorViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Doctor roster: specialization, fees, availability and duty schedules.
 
     Read: any authenticated user (roster browsing for booking).

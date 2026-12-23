@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Download, Eye, Upload, XCircle } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Check, Download, Eye, Trash2, Upload, XCircle } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ApiErrorState, ApiLoading } from '@/components/shared/ApiState'
 import { LabPriorityBadge, LabStatusBadge } from '@/components/phase3/StatusBadges'
 import type { LabOrderStatus } from '@/data/types'
 import {
   cancelLabOrder,
+  deleteLabOrder,
   getLabOrder,
   markLabOrderReady,
   processLabOrder,
@@ -19,6 +21,7 @@ import {
 import { toLabOrder } from '@/lib/api/adapters'
 import { canProcessLabOrders, isStaffRole, useApiDetail } from '@/lib/api/hooks'
 import { ApiError } from '@/lib/api/client'
+import { getApiErrorMessage } from '@/lib/api/errors'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -32,12 +35,15 @@ const STAGES: LabOrderStatus[] = ['Pending', 'Processing', 'Ready', 'Completed']
 
 export function LabOrderDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { user } = useAuth()
   const { success, error } = useToast()
   const detail = useApiDetail(() => getLabOrder(id ?? ''), [id])
   const [resultsOpen, setResultsOpen] = useState(false)
   const [resultValues, setResultValues] = useState<Record<string, { result: string; unit: string; reference_range: string; status: 'Normal' | 'Abnormal' | 'Pending' }>>({})
   const [saving, setSaving] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const raw: BackendLabOrder | null = detail.data
   const order = raw ? toLabOrder(raw) : null
@@ -96,6 +102,21 @@ export function LabOrderDetailPage() {
     }
   }
 
+  const handleDelete = async () => {
+    if (!raw) return
+    setDeleting(true)
+    try {
+      await deleteLabOrder(raw.id)
+      success('Lab order deleted', `${raw.id} removed.`)
+      navigate('/lab')
+    } catch (err) {
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+      setConfirmDelete(false)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   if (detail.loading) {
     return (
       <div className="space-y-4">
@@ -132,6 +153,11 @@ export function LabOrderDetailPage() {
             <Button variant="outline" size="sm" onClick={() => success('Upload dialog opened', 'Report upload is not connected to storage in this phase.')}><Upload className="mr-1 h-4 w-4" /> Upload Report</Button>
             <Button variant="outline" size="sm" onClick={() => success('Report viewer opened', raw.report_reference || 'No report reference on file.')}><Eye className="mr-1 h-4 w-4" /> View Report</Button>
             <Button size="sm" onClick={() => success('Download started', `${order.id}-report.pdf`)}><Download className="mr-1 h-4 w-4" /> Download Report</Button>
+            {staff && (
+              <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
+                <Trash2 className="mr-1 h-4 w-4" /> Delete
+              </Button>
+            )}
           </>
         }
       />
@@ -252,6 +278,16 @@ export function LabOrderDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete lab order ${order.id}?`}
+        description="This permanently removes the lab order and its test items. This action cannot be undone."
+        confirmLabel={deleting ? 'Deleting…' : 'Delete'}
+        destructive
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

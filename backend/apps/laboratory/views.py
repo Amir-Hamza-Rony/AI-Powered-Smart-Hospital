@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.permissions import IsPathologist, IsStaffUser, IsSuperAdmin
 from apps.audit.utils import log_audit
+from apps.patients.scoping import scope_to_patient
 from apps.laboratory.models import (
     LabOrder,
     LabOrderStatus,
@@ -21,12 +22,13 @@ from apps.laboratory.serializers import (
     LabTestSerializer,
 )
 from config.drf import error_response, success_response
+from config.mixins import ProtectedDeleteMixin
 
 LabWorkflowPermission = IsSuperAdmin | IsPathologist
 
 
 @extend_schema(tags=["laboratory"], summary="Lab test catalog")
-class LabTestViewSet(viewsets.ModelViewSet):
+class LabTestViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Reusable diagnostic test catalog.
 
     Read: any authenticated user. Write: pathologists and super admins.
@@ -80,7 +82,7 @@ class LabTestViewSet(viewsets.ModelViewSet):
         test_id = str(instance.id)
         label = f"{instance.code} · {instance.name}"
         instance.delete()
-        log_audit(self.request.user, "LAB_TEST_UPDATED", "laboratory",
+        log_audit(self.request.user, "LAB_TEST_DELETED", "laboratory",
                    f"Lab test removed: {label}.",
                    object_type="LabTest", object_id=test_id, request=self.request)
 
@@ -90,7 +92,7 @@ class LabTestViewSet(viewsets.ModelViewSet):
 
 
 @extend_schema(tags=["laboratory"], summary="Lab order management")
-class LabOrderViewSet(viewsets.ModelViewSet):
+class LabOrderViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     """Diagnostic orders with the Pending → Processing → Ready workflow
     (→ Completed; cancellation from Pending/Processing).
 
@@ -112,6 +114,7 @@ class LabOrderViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = LabOrder.objects.select_related("patient", "doctor").prefetch_related(
             "items__test").all()
+        qs = scope_to_patient(qs, self.request.user)
         patient = self.request.query_params.get("patient")
         if patient:
             qs = qs.filter(patient__id=patient)
@@ -175,7 +178,7 @@ class LabOrderViewSet(viewsets.ModelViewSet):
         order_id = str(instance.id)
         label = f"{instance.patient.name} on {instance.order_date}"
         instance.delete()
-        log_audit(self.request.user, "LAB_ORDER_UPDATED", "laboratory",
+        log_audit(self.request.user, "LAB_ORDER_DELETED", "laboratory",
                    f"Lab order deleted: {label}.",
                    object_type="LabOrder", object_id=order_id, request=self.request)
 

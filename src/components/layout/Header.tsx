@@ -1,8 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { Bell, LogIn, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
-import { useAuth } from '@/context/AuthContext'
+import { useAuth, useEffectiveRole } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
-import { useRole } from '@/context/RoleContext'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,7 +16,7 @@ interface HeaderProps {
 }
 
 export function Header({ collapsed, onToggleCollapse, onOpenMobileNav }: HeaderProps) {
-  const { roleMeta } = useRole()
+  const { roleMeta } = useEffectiveRole()
   const { user, isDemo, logout } = useAuth()
   const { success } = useToast()
   const navigate = useNavigate()
@@ -70,9 +69,9 @@ export function Header({ collapsed, onToggleCollapse, onOpenMobileNav }: HeaderP
 
         {user && !isDemo ? (
           <>
-            <span className="hidden max-w-40 truncate text-sm font-medium md:block" title={user.email}>
+            <Link to="/profile" className="hidden max-w-40 truncate text-sm font-medium md:block" title="Profile">
               {user.name}
-            </span>
+            </Link>
             <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Sign out">
               <LogOut className="h-4 w-4" />
             </Button>
@@ -86,11 +85,13 @@ export function Header({ collapsed, onToggleCollapse, onOpenMobileNav }: HeaderP
           </Button>
         )}
 
-        <Avatar className="h-9 w-9 border">
-          <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
-            {roleMeta.initials}
-          </AvatarFallback>
-        </Avatar>
+        <Link to="/profile" aria-label="Profile">
+          <Avatar className="h-9 w-9 border">
+            <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
+              {roleMeta.initials}
+            </AvatarFallback>
+          </Avatar>
+        </Link>
       </div>
     </header>
   )

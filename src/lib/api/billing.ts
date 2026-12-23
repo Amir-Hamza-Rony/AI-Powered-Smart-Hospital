@@ -187,6 +187,30 @@ export interface LedgerFilters {
   page_size?: number
 }
 
+export interface BackendPatientBillingInvoiceSummary {
+  id: string
+  invoice_number: string
+  status: string
+  total: string
+  paid_amount: string
+  due_amount: string
+  issue_date: string
+  due_date: string
+}
+
+export interface BackendPatientBillingSummary {
+  patient: string | null
+  outstanding_dues: string
+  unpaid_invoices: number
+  total_invoices: number
+  invoices: BackendPatientBillingInvoiceSummary[]
+}
+
+/** Own dues summary for the signed-in PATIENT (scoped server-side). */
+export function getPatientBillingSummary() {
+  return apiFetch<BackendPatientBillingSummary>('/billing/me/summary/')
+}
+
 export function listInvoices(filters: InvoiceFilters = {}) {
   return apiFetch<Page<BackendInvoice>>(`/billing/invoices/${toQuery({ ...filters })}`)
 }
@@ -201,6 +225,10 @@ export function createInvoice(input: InvoiceInput) {
 
 export function updateInvoice(id: string, input: Partial<InvoiceInput>) {
   return apiFetch<BackendInvoice>(`/billing/invoices/${id}/`, { method: 'PATCH', body: input })
+}
+
+export function deleteInvoice(id: string) {
+  return apiFetch<never>(`/billing/invoices/${id}/`, { method: 'DELETE' })
 }
 
 export function issueInvoice(id: string) {

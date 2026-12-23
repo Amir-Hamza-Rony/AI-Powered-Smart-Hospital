@@ -3,7 +3,7 @@
  * "Continue with demo access" preserves the existing mock-data experience.
  */
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Activity, LogIn } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
@@ -17,22 +17,32 @@ import { Label } from '@/components/ui/label'
 const DEMO_ACCOUNTS = [
   { role: 'Super Admin', email: 'admin@smarthospital.local' },
   { role: 'Doctor', email: 'doctor@smarthospital.local' },
+  { role: 'Nurse', email: 'nurse@smarthospital.local' },
+  { role: 'Receptionist', email: 'receptionist@smarthospital.local' },
+  { role: 'Pharmacist', email: 'pharmacist@smarthospital.local' },
+  { role: 'Pathologist', email: 'pathologist@smarthospital.local' },
   { role: 'Patient', email: 'patient@smarthospital.local' },
 ]
 
 export function LoginPage() {
-  const { isAuthenticated, loading, login, demoLogin, isDemo } = useAuth()
+  const { isAuthenticated, loading, login, demoLogin, isDemo, clearDemoSession } = useAuth()
   const { success } = useToast()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
+
+  // A leftover mock/demo session must never hide the login form. Clear it on
+  // the login route; only a real backend session may redirect away.
+  useEffect(() => {
+    if (isDemo) clearDemoSession()
+  }, [isDemo, clearDemoSession])
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
-  if (!loading && isAuthenticated) {
+  if (!loading && isAuthenticated && !isDemo) {
     return <Navigate to={from} replace />
   }
 
@@ -134,6 +144,7 @@ export function LoginPage() {
                 </li>
               ))}
             </ul>
+            <p className="mt-1.5">Password for all seeded accounts: Demo1234!</p>
           </div>
         </CardContent>
       </Card>

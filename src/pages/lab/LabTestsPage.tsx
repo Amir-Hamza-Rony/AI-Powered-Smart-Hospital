@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Pencil, Plus, Search } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ApiErrorState, ApiForbiddenState, ApiLoading } from '@/components/shared/ApiState'
-import { createLabTest, listLabTests, updateLabTest, type BackendLabTest } from '@/lib/api/laboratory'
+import { createLabTest, deleteLabTest, listLabTests, updateLabTest, type BackendLabTest } from '@/lib/api/laboratory'
 import { canManageLabTests } from '@/lib/api/hooks'
 import { ApiError } from '@/lib/api/client'
+import { getApiErrorMessage, mapApiFieldErrors } from '@/lib/api/errors'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -18,6 +20,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 const LAB_CATEGORIES = ['Hematology', 'Biochemistry', 'Microbiology', 'Immunology', 'Urinalysis', 'Imaging', 'Cardiology']
+
+type LabTestField = 'name' | 'code' | 'category' | 'price' | 'sampleType'
+
+const LAB_TEST_API_FIELDS: Partial<Record<string, LabTestField>> = {
+  name: 'name',
+  code: 'code',
+  category: 'category',
+  price: 'price',
+  sample_type: 'sampleType',
+}
 
 export function LabTestsPage() {
   const { user } = useAuth()
@@ -37,7 +49,13 @@ export function LabTestsPage() {
   const [price, setPrice] = useState('0')
   const [sampleType, setSampleType] = useState('')
   const [saving, setSaving] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<LabTestField, string>>>({})
+  const [deleteTarget, setDeleteTarget] = useState<BackendLabTest | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const manageable = canManageLabTests(user?.role ?? null)
+
+  const clearFieldError = (key: LabTestField) =>
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
 
   const load = () => {
     setLoading(true)
@@ -71,6 +89,7 @@ export function LabTestsPage() {
     setDialogCategory(LAB_CATEGORIES[0])
     setPrice('0')
     setSampleType('')
+    setFieldErrors({})
     setDialogOpen(true)
   }
 
@@ -81,6 +100,7 @@ export function LabTestsPage() {
     setDialogCategory(test.category || LAB_CATEGORIES[0])
     setPrice(test.price)
     setSampleType(test.sample_type)
+    setFieldErrors({})
     setDialogOpen(true)
   }
 
@@ -90,6 +110,7 @@ export function LabTestsPage() {
       return
     }
     setSaving(true)
+    setFieldErrors({})
     try {
       const payload = {
         name: name.trim(),
@@ -108,9 +129,29 @@ export function LabTestsPage() {
       setDialogOpen(false)
       load()
     } catch (err) {
-      error('Save failed', err instanceof ApiError ? err.message : 'Request failed.')
+      const { fieldErrors: apiFieldErrors, toastMessage } = mapApiFieldErrors(
+        err,
+        LAB_TEST_API_FIELDS,
+      )
+      setFieldErrors(apiFieldErrors)
+      error('Save failed', toastMessage)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await deleteLabTest(deleteTarget.id)
+      success('Test deleted', `${deleteTarget.code} removed.`)
+      load()
+    } catch (err) {
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+    } finally {
+      setDeleting(false)
+      setDeleteTarget(null)
     }
   }
 
@@ -173,6 +214,7 @@ export function LabTestsPage() {
                       {manageable && (
                         <TableCell className="text-right">
                           <Button variant="ghost" size="sm" onClick={() => openEdit(t)}><Pencil className="mr-1 h-3.5 w-3.5" /> Edit</Button>
+                          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" aria-label={`Delete ${t.name}`} onClick={() => setDeleteTarget(t)}><Trash2 className="mr-1 h-3.5 w-3.5" /> Delete</Button>
                         </TableCell>
                       )}
                     </TableRow>
@@ -187,13 +229,14 @@ export function LabTestsPage() {
         <DialogContent>
           <DialogHeader><DialogTitle>{editing ? `Edit test ${editing.code}` : 'Add test'}</DialogTitle></DialogHeader>
           <div className="grid gap-3 py-2 sm:grid-cols-2">
-            <div className="space-y-1.5"><Label>Test name *</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Serum Electrolytes" /></div>
-            <div className="space-y-1.5"><Label>Code *</Label><Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. LT-011" disabled={editing !== null} /></div>
+            <div className="space-y-1.5"><Label>Test name *</Label><Input value={name} onChange={(e) => { setName(e.target.value); clearFieldError('name') }} placeholder="e.g. Serum Electrolytes" />{fieldErrors.name && <p className="text-xs text-destructive">{fieldErrors.name}</p>}</div>
+            <div className="space-y-1.5"><Label>Code *</Label><Input value={code} onChange={(e) => { setCode(e.target.value); clearFieldError('code') }} placeholder="e.g. LT-011" disabled={editing !== null} />{fieldErrors.code && <p className="text-xs text-destructive">{fieldErrors.code}</p>}</div>
             <div className="space-y-1.5"><Label>Category</Label>
-              <Select value={dialogCategory} onValueChange={setDialogCategory}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{LAB_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
+              <Select value={dialogCategory} onValueChange={(v) => { setDialogCategory(v); clearFieldError('category') }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{LAB_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
+              {fieldErrors.category && <p className="text-xs text-destructive">{fieldErrors.category}</p>}
             </div>
-            <div className="space-y-1.5"><Label>Price (৳)</Label><Input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label>Sample type</Label><Input value={sampleType} onChange={(e) => setSampleType(e.target.value)} placeholder="e.g. Blood" /></div>
+            <div className="space-y-1.5"><Label>Price (৳)</Label><Input type="number" min={0} step="0.01" value={price} onChange={(e) => { setPrice(e.target.value); clearFieldError('price') }} />{fieldErrors.price && <p className="text-xs text-destructive">{fieldErrors.price}</p>}</div>
+            <div className="space-y-1.5 sm:col-span-2"><Label>Sample type</Label><Input value={sampleType} onChange={(e) => { setSampleType(e.target.value); clearFieldError('sampleType') }} placeholder="e.g. Blood" />{fieldErrors.sampleType && <p className="text-xs text-destructive">{fieldErrors.sampleType}</p>}</div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
@@ -201,6 +244,15 @@ export function LabTestsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}
+        title={`Delete lab test ${deleteTarget?.code ?? ''}?`}
+        description="This permanently removes the test from the catalog. Tests referenced by lab orders cannot be deleted."
+        confirmLabel={deleting ? 'Deleting…' : 'Delete'}
+        destructive
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

@@ -128,3 +128,43 @@ class IsFrontDesk(BasePermission):
             and user.is_authenticated
             and (user.is_superuser or user.role in (Role.NURSE, Role.RECEPTIONIST, Role.SUPER_ADMIN))
         )
+
+
+class IsBillingStaff(BasePermission):
+    """Read access to billing: admin, doctor, nurse, receptionist, pharmacist.
+
+    Pathologist and patient are blocked from billing.
+    """
+
+    message = "Billing access required."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and (
+                user.is_superuser
+                or user.role in (
+                    Role.SUPER_ADMIN, Role.DOCTOR, Role.NURSE,
+                    Role.RECEPTIONIST, Role.PHARMACIST,
+                )
+            )
+        )
+
+
+class IsBillingManager(BasePermission):
+    """Write access to billing (invoices, payments, claims): admin/receptionist."""
+
+    message = "Billing management access required."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and (
+                user.is_superuser
+                or user.role in (Role.SUPER_ADMIN, Role.RECEPTIONIST)
+            )
+        )

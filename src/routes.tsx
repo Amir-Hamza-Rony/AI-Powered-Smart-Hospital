@@ -5,7 +5,9 @@ import type { MockRole } from '@/context/RoleContext'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
+import { UsersPage } from '@/pages/admin/UsersPage'
 import { NotFoundPage, PlaceholderPage } from '@/pages/PlaceholderPage'
+import { ProfilePage } from '@/pages/ProfilePage'
 import { PatientsPage } from '@/pages/patients/PatientsPage'
 import { PatientDetailPage } from '@/pages/patients/PatientDetailPage'
 import { PatientFormPage } from '@/pages/patients/PatientFormPage'
@@ -53,9 +55,15 @@ import { QueuePage } from '@/pages/automation/QueuePage'
 import { ActivityPage } from '@/pages/automation/ActivityPage'
 import { NotificationsPage } from '@/pages/notifications/NotificationsPage'
 
-const STAFF_ROLES: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist']
-const REVIEW_ROLES: MockRole[] = ['admin', 'doctor']
+const STAFF_ROLES: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'pathologist']
+const BILLING_ROLES: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist']
+const CLINICAL_ROLES: MockRole[] = ['admin', 'doctor', 'nurse', 'receptionist']
+const DOCTOR_ADMIN_ROLES: MockRole[] = ['admin', 'doctor']
 const ADMIN_ROLES: MockRole[] = ['admin']
+
+function guard(allowed: MockRole[], element: React.ReactNode) {
+  return <RequireRole allowed={allowed}>{element}</RequireRole>
+}
 
 /**
  * Phase 5 routing structure.
@@ -81,72 +89,75 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
 
-        <Route path="/patients" element={<PatientsPage />} />
-        <Route path="/patients/new" element={<PatientFormPage mode="add" />} />
-        <Route path="/patients/:id" element={<PatientDetailPage />} />
-        <Route path="/patients/:id/edit" element={<PatientFormPage mode="edit" />} />
+        <Route path="/patients" element={guard(STAFF_ROLES, <PatientsPage />)} />
+        <Route path="/patients/new" element={guard(STAFF_ROLES, <PatientFormPage mode="add" />)} />
+        <Route path="/patients/:id" element={guard(STAFF_ROLES, <PatientDetailPage />)} />
+        <Route path="/patients/:id/edit" element={guard(STAFF_ROLES, <PatientFormPage mode="edit" />)} />
 
-        <Route path="/doctors" element={<DoctorsPage />} />
-        <Route path="/doctors/new" element={<DoctorFormPage mode="add" />} />
-        <Route path="/doctors/:id" element={<DoctorDetailPage />} />
-        <Route path="/doctors/:id/edit" element={<DoctorFormPage mode="edit" />} />
+        <Route path="/doctors" element={guard(STAFF_ROLES, <DoctorsPage />)} />
+        <Route path="/users" element={guard(ADMIN_ROLES, <UsersPage />)} />
+        <Route path="/doctors/new" element={guard(STAFF_ROLES, <DoctorFormPage mode="add" />)} />
+        <Route path="/doctors/:id" element={guard(STAFF_ROLES, <DoctorDetailPage />)} />
+        <Route path="/doctors/:id/edit" element={guard(STAFF_ROLES, <DoctorFormPage mode="edit" />)} />
 
-        <Route path="/appointments" element={<AppointmentsPage />} />
-        <Route path="/appointments/new" element={<NewAppointmentPage />} />
-        <Route path="/appointments/:id" element={<AppointmentDetailPage />} />
+        <Route path="/appointments" element={guard(STAFF_ROLES, <AppointmentsPage />)} />
+        <Route path="/appointments/new" element={guard(STAFF_ROLES, <NewAppointmentPage />)} />
+        <Route path="/appointments/:id" element={guard(STAFF_ROLES, <AppointmentDetailPage />)} />
 
-        <Route path="/prescriptions" element={<PrescriptionsPage />} />
-        <Route path="/prescriptions/new" element={<NewPrescriptionPage />} />
-        <Route path="/prescriptions/:id" element={<PrescriptionDetailPage />} />
+        <Route path="/prescriptions" element={guard(STAFF_ROLES, <PrescriptionsPage />)} />
+        <Route path="/prescriptions/new" element={guard(STAFF_ROLES, <NewPrescriptionPage />)} />
+        <Route path="/prescriptions/:id" element={guard(STAFF_ROLES, <PrescriptionDetailPage />)} />
+        <Route path="/prescriptions/:id/edit" element={guard(STAFF_ROLES, <NewPrescriptionPage mode="edit" />)} />
 
-        <Route path="/medicines" element={<MedicinesPage />} />
-        <Route path="/follow-ups" element={<FollowUpsPage />} />
+        <Route path="/medicines" element={guard(STAFF_ROLES, <MedicinesPage />)} />
+        <Route path="/follow-ups" element={guard(STAFF_ROLES, <FollowUpsPage />)} />
 
-        <Route path="/lab" element={<LabDashboardPage />} />
-        <Route path="/lab/orders" element={<LabDashboardPage />} />
-        <Route path="/lab/tests" element={<LabTestsPage />} />
-        <Route path="/lab/new" element={<NewLabOrderPage />} />
-        <Route path="/lab/:id" element={<LabOrderDetailPage />} />
+        <Route path="/lab" element={guard(STAFF_ROLES, <LabDashboardPage />)} />
+        <Route path="/lab/orders" element={guard(STAFF_ROLES, <LabDashboardPage />)} />
+        <Route path="/lab/tests" element={guard(STAFF_ROLES, <LabTestsPage />)} />
+        <Route path="/lab/new" element={guard(STAFF_ROLES, <NewLabOrderPage />)} />
+        <Route path="/lab/:id" element={guard(STAFF_ROLES, <LabOrderDetailPage />)} />
 
-        <Route path="/pharmacy" element={<PharmacyDashboardPage />} />
-        <Route path="/pharmacy/inventory" element={<InventoryPage />} />
-        <Route path="/pharmacy/inventory/new" element={<InventoryFormPage mode="add" />} />
-        <Route path="/pharmacy/inventory/:id" element={<InventoryDetailPage />} />
-        <Route path="/pharmacy/inventory/:id/edit" element={<InventoryFormPage mode="edit" />} />
-        <Route path="/pharmacy/dispensing" element={<DispensingPage />} />
-        <Route path="/pharmacy/alerts" element={<AlertsPage />} />
+        <Route path="/pharmacy" element={guard(STAFF_ROLES, <PharmacyDashboardPage />)} />
+        <Route path="/pharmacy/inventory" element={guard(STAFF_ROLES, <InventoryPage />)} />
+        <Route path="/pharmacy/inventory/new" element={guard(STAFF_ROLES, <InventoryFormPage mode="add" />)} />
+        <Route path="/pharmacy/inventory/:id" element={guard(STAFF_ROLES, <InventoryDetailPage />)} />
+        <Route path="/pharmacy/inventory/:id/edit" element={guard(STAFF_ROLES, <InventoryFormPage mode="edit" />)} />
+        <Route path="/pharmacy/dispensing" element={guard(STAFF_ROLES, <DispensingPage />)} />
+        <Route path="/pharmacy/alerts" element={guard(STAFF_ROLES, <AlertsPage />)} />
 
         {/* Legacy Phase-2 placeholder paths keep working */}
-        <Route path="/laboratory" element={<LabDashboardPage />} />
+        <Route path="/laboratory" element={guard(STAFF_ROLES, <LabDashboardPage />)} />
 
-        <Route path="/billing" element={<RequireRole allowed={STAFF_ROLES}><BillingDashboardPage /></RequireRole>} />
-        <Route path="/billing/invoices" element={<RequireRole allowed={STAFF_ROLES}><InvoiceListPage /></RequireRole>} />
-        <Route path="/billing/invoices/new" element={<RequireRole allowed={STAFF_ROLES}><CreateInvoicePage /></RequireRole>} />
-        <Route path="/billing/invoices/:id" element={<RequireRole allowed={STAFF_ROLES}><InvoiceDetailPage /></RequireRole>} />
-        <Route path="/billing/payments" element={<RequireRole allowed={STAFF_ROLES}><PaymentsPage /></RequireRole>} />
-        <Route path="/billing/dues" element={<RequireRole allowed={STAFF_ROLES}><DuesPage /></RequireRole>} />
-        <Route path="/billing/claims" element={<RequireRole allowed={STAFF_ROLES}><ClaimsPage /></RequireRole>} />
-        <Route path="/billing/ledger" element={<RequireRole allowed={STAFF_ROLES}><LedgerPage /></RequireRole>} />
+        <Route path="/billing" element={guard(BILLING_ROLES, <BillingDashboardPage />)} />
+        <Route path="/billing/invoices" element={guard(BILLING_ROLES, <InvoiceListPage />)} />
+        <Route path="/billing/invoices/new" element={guard(BILLING_ROLES, <CreateInvoicePage />)} />
+        <Route path="/billing/invoices/:id" element={guard(BILLING_ROLES, <InvoiceDetailPage />)} />
+        <Route path="/billing/payments" element={guard(BILLING_ROLES, <PaymentsPage />)} />
+        <Route path="/billing/dues" element={guard(BILLING_ROLES, <DuesPage />)} />
+        <Route path="/billing/claims" element={guard(BILLING_ROLES, <ClaimsPage />)} />
+        <Route path="/billing/ledger" element={guard(BILLING_ROLES, <LedgerPage />)} />
 
-        <Route path="/ai" element={<AIDashboardPage />} />
-        <Route path="/ai/symptom-checker" element={<SymptomCheckerPage />} />
-        <Route path="/ai/clinical-assistant" element={<ClinicalAssistantPage />} />
-        <Route path="/ai/prescription-advisory" element={<PrescriptionAdvisoryPage />} />
-        <Route path="/ai/no-show-prediction" element={<NoShowPredictionPage />} />
-        <Route path="/ai/health-analytics" element={<HealthAnalyticsPage />} />
-        <Route path="/ai/activity" element={<RequireRole allowed={REVIEW_ROLES}><AIActivityPage /></RequireRole>} />
+        <Route path="/ai" element={guard(CLINICAL_ROLES, <AIDashboardPage />)} />
+        <Route path="/ai/symptom-checker" element={guard(CLINICAL_ROLES, <SymptomCheckerPage />)} />
+        <Route path="/ai/clinical-assistant" element={guard(DOCTOR_ADMIN_ROLES, <ClinicalAssistantPage />)} />
+        <Route path="/ai/prescription-advisory" element={guard(DOCTOR_ADMIN_ROLES, <PrescriptionAdvisoryPage />)} />
+        <Route path="/ai/no-show-prediction" element={guard(CLINICAL_ROLES, <NoShowPredictionPage />)} />
+        <Route path="/ai/health-analytics" element={guard(DOCTOR_ADMIN_ROLES, <HealthAnalyticsPage />)} />
+        <Route path="/ai/activity" element={guard(DOCTOR_ADMIN_ROLES, <AIActivityPage />)} />
 
-        <Route path="/automation" element={<AutomationDashboardPage />} />
-        <Route path="/automation/reminders" element={<RemindersPage />} />
-        <Route path="/automation/lab-alerts" element={<LabAlertsPage />} />
-        <Route path="/automation/stock-alerts" element={<StockAlertsPage />} />
-        <Route path="/automation/queue" element={<QueuePage />} />
-        <Route path="/automation/activity" element={<ActivityPage />} />
+        <Route path="/automation" element={guard(STAFF_ROLES, <AutomationDashboardPage />)} />
+        <Route path="/automation/reminders" element={guard(STAFF_ROLES, <RemindersPage />)} />
+        <Route path="/automation/lab-alerts" element={guard(STAFF_ROLES, <LabAlertsPage />)} />
+        <Route path="/automation/stock-alerts" element={guard(STAFF_ROLES, <StockAlertsPage />)} />
+        <Route path="/automation/queue" element={guard(STAFF_ROLES, <QueuePage />)} />
+        <Route path="/automation/activity" element={guard(STAFF_ROLES, <ActivityPage />)} />
 
         <Route path="/notifications" element={<NotificationsPage />} />
 
-        <Route path="/settings" element={<RequireRole allowed={ADMIN_ROLES}><PlaceholderPage title="Settings" /></RequireRole>} />
+        <Route path="/settings" element={guard(ADMIN_ROLES, <PlaceholderPage title="Settings" />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

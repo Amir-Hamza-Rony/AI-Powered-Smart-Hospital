@@ -94,6 +94,26 @@ class DoctorApiTests(APITestCase):
         self.assertTrue(AuditLog.objects.filter(
             action="DOCTOR_DELETED", object_id=created["id"]).exists())
 
+    def test_delete_doctor_with_linked_appointment_rejected(self):
+        from apps.appointments.models import Appointment
+        from apps.patients.models import Patient
+
+        self._auth(self.receptionist)
+        created = self.client.post(reverse("doctors-list"), doctor_payload(), format="json").json()["data"]
+        patient = Patient.objects.create(
+            first_name="Linked", last_name="Patient", date_of_birth="1990-01-01",
+            gender="Male", phone="+8801713000123", nid="198501010099",
+            emergency_contact="Kin", emergency_phone="+8801713000124")
+        Appointment.objects.create(
+            patient=patient, doctor_id=created["id"], date="2026-12-30",
+            time="09:00", type="In-person", reason="Checkup")
+        response = self.client.delete(reverse("doctors-detail", args=[created["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        message = response.json()["message"]
+        self.assertIn("Cannot delete", message)
+        self.assertIn("appointments", message)
+        self.assertTrue(Doctor.objects.filter(id=created["id"]).exists())
+
     def test_duplicate_registration_no_rejected(self):
         self._auth(self.receptionist)
         self.client.post(reverse("doctors-list"), doctor_payload(), format="json")
@@ -106,6 +126,44 @@ class DoctorApiTests(APITestCase):
         self._auth(self.receptionist)
         response = self.client.post(
             reverse("doctors-list"), doctor_payload(user=str(nurse.id)), format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_schedule_update_adds_and_removes_days(self):
+        self._auth(self.receptionist)
+        created = self.client.post(
+            reverse("doctors-list"), doctor_payload(), format="json").json()["data"]
+        self.assertEqual(
+            [s["day"] for s in created["schedules"]], [0, 4])
+        response = self.client.patch(
+            reverse("doctors-detail", args=[created["id"]]),
+            {"schedules": [
+                {"day": 6, "is_available": True, "start_time": "09:00",
+                 "end_time": "13:00", "slots": ["09:00 AM"]},
+                {"day": 1, "is_available": True, "start_time": "10:00",
+                 "end_time": "16:00", "slots": ["10:00 AM"]},
+            ]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        schedules = response.json()["data"]["schedules"]
+        self.assertEqual([s["day"] for s in schedules], [1, 6])
+        self.assertEqual(schedules[0]["day_display"], "Tuesday")
+        self.assertEqual(schedules[1]["day_display"], "Sunday")
+        self.assertEqual(schedules[1]["start_time"], "09:00:00")
+        self.assertEqual(schedules[1]["end_time"], "13:00:00")
+        self.assertEqual(schedules[1]["slots"], ["09:00 AM"])
+        # Reload from the API confirms the omitted days were really deleted.
+        fetched = self.client.get(
+            reverse("doctors-detail", args=[created["id"]])).json()["data"]
+        self.assertEqual([s["day_display"] for s in fetched["schedules"]],
+                         ["Tuesday", "Sunday"])
+        self.assertEqual(fetched["schedules"][1]["end_time"], "13:00:00")
+
+    def test_schedule_invalid_time_range_rejected(self):
+        self._auth(self.receptionist)
+        response = self.client.post(
+            reverse("doctors-list"), doctor_payload(schedules=[
+                {"day": 0, "is_available": True, "start_time": "17:00",
+                 "end_time": "09:00", "slots": []},
+            ]), format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_filtering(self):
