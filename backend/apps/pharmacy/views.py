@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.permissions import IsPharmacist, IsStaffUser, IsSuperAdmin
 from apps.audit.utils import log_audit
+from apps.automation.services import notify_low_stock, notify_near_expiry
 from apps.pharmacy.models import (
     DispensingItem,
     DispensingRecord,
@@ -149,6 +150,7 @@ class MedicineBatchViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
                    f"Batch received: {batch.medicine.name} · {batch.batch_number} "
                    f"(qty {batch.quantity}).",
                    object_type="MedicineBatch", object_id=str(batch.id), request=request)
+        self._check_stock_alerts(batch.medicine)
         return success_response(MedicineBatchSerializer(batch).data,
                                 message="Batch created.",
                                 status_code=status.HTTP_201_CREATED)
@@ -163,7 +165,29 @@ class MedicineBatchViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
                    f"Batch updated: {batch.medicine.name} · {batch.batch_number} "
                    f"(qty {batch.quantity}).",
                    object_type="MedicineBatch", object_id=str(batch.id), request=request)
+        self._check_stock_alerts(batch.medicine)
         return success_response(MedicineBatchSerializer(batch).data, message="Batch updated.")
+
+    def _check_stock_alerts(self, medicine):
+        """Check and create notifications for low stock and near expiry."""
+        total_stock = sum(b.quantity for b in medicine.batches.all())
+        earliest_expiry = None
+        for b in medicine.batches.all():
+            if b.expiry_date and (earliest_expiry is None or b.expiry_date < earliest_expiry):
+                earliest_expiry = b.expiry_date
+
+        if total_stock <= 0:
+            notify_low_stock(medicine.name, f"MED-{medicine.id.hex[:8].upper()}", total_stock, medicine.reorder_level)
+        elif total_stock <= medicine.reorder_level:
+            notify_low_stock(medicine.name, f"MED-{medicine.id.hex[:8].upper()}", total_stock, medicine.reorder_level)
+
+        if earliest_expiry:
+            from django.utils import timezone
+            from datetime import timedelta
+            today = timezone.localdate()
+            days_until = (earliest_expiry - today).days
+            if 0 <= days_until <= 30:
+                notify_near_expiry(medicine.name, f"MED-{medicine.id.hex[:8].upper()}", earliest_expiry, days_until)
 
     def perform_destroy(self, instance):
         batch_id = str(instance.id)
@@ -259,6 +283,27 @@ class DispensingRecordViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
         return success_response(self.get_serializer(self.get_object()).data,
                                 message="Dispensing retrieved.")
 
+    def _check_stock_alerts(self, medicine):
+        """Check and create notifications for low stock and near expiry."""
+        total_stock = sum(b.quantity for b in medicine.batches.all())
+        earliest_expiry = None
+        for b in medicine.batches.all():
+            if b.expiry_date and (earliest_expiry is None or b.expiry_date < earliest_expiry):
+                earliest_expiry = b.expiry_date
+
+        if total_stock <= 0:
+            notify_low_stock(medicine.name, f"MED-{medicine.id.hex[:8].upper()}", total_stock, medicine.reorder_level)
+        elif total_stock <= medicine.reorder_level:
+            notify_low_stock(medicine.name, f"MED-{medicine.id.hex[:8].upper()}", total_stock, medicine.reorder_level)
+
+        if earliest_expiry:
+            from django.utils import timezone
+            from datetime import timedelta
+            today = timezone.localdate()
+            days_until = (earliest_expiry - today).days
+            if 0 <= days_until <= 30:
+                notify_near_expiry(medicine.name, f"MED-{medicine.id.hex[:8].upper()}", earliest_expiry, days_until)
+
     @extend_schema(summary="Dispense items (FEFO, atomic)", request=DispenseRequestSerializer)
     @action(detail=True, methods=["post"])
     def dispense(self, request, *args, **kwargs):
@@ -331,6 +376,9 @@ class DispensingRecordViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
                    f"Dispensed ({dispensing.status.lower()}): {dispensing.patient.name}.",
                    object_type="DispensingRecord", object_id=str(dispensing.id),
                    request=request)
+        # Check stock alerts for all medicines that were dispensed
+        for item in items:
+            self._check_stock_alerts(item.medicine)
         return success_response(DispensingRecordSerializer(dispensing).data,
                                 message=f"Dispensing {dispensing.status.lower()}.")
 

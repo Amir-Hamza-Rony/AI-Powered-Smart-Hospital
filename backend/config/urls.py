@@ -25,6 +25,7 @@ urlpatterns = [
     path("api/billing/", include("apps.billing.urls")),
     path("api/ai/", include("apps.ai.urls")),
     path("api/automation/", include("apps.automation.urls")),
+    path("api/settings/", include("apps.settings.urls")),
     # OpenAPI documentation
     path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="api-schema"), name="api-docs"),

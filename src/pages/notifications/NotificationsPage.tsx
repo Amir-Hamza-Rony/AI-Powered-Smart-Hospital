@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { useAutomationStore } from '@/store/AutomationStore'
 import { useToast } from '@/context/ToastContext'
@@ -8,11 +8,15 @@ import { StatCard } from '@/components/shared/StatCard'
 import { NotificationCenter } from '@/components/automation/NotificationCenter'
 
 export function NotificationsPage() {
-  const { notifications, unreadCount, markNotificationRead, markAllNotificationsRead, deleteNotification } =
+  const { notifications, unreadCount, markNotificationRead, markAllNotificationsRead, deleteNotification, refresh } =
     useAutomationStore()
   const { success } = useToast()
   const [category, setCategory] = useState<'All' | NotificationCategory>('All')
   const [unreadOnly, setUnreadOnly] = useState(false)
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
 
   const visible = useMemo(
     () =>
@@ -30,7 +34,7 @@ export function NotificationsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Notification Center"
-        description={`${unreadCount} unread notification${unreadCount === 1 ? '' : 's'} · mock delivery, no external APIs`}
+        description={`${unreadCount} unread notification${unreadCount === 1 ? '' : 's'} · in-app only, no external SMS/email`}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -51,11 +55,11 @@ export function NotificationsPage() {
         onMarkRead={(id) => markNotificationRead(id)}
         onMarkAllRead={() => {
           markAllNotificationsRead()
-          success('All caught up', 'Every notification marked as read (mock).')
+          success('All caught up', 'Every notification marked as read.')
         }}
         onDelete={(id) => {
           deleteNotification(id)
-          success('Notification deleted', 'Removed from the mock inbox.')
+          success('Notification deleted', 'Removed from inbox.')
         }}
       />
     </div>

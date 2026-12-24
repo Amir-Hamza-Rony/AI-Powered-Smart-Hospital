@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Search, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Plus, Search, Trash2 } from 'lucide-react'
 import { MEDICINE_CATEGORIES, DOSAGE_FORMS } from '@/data/phase3'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
@@ -8,7 +9,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataPagination } from '@/components/shared/DataPagination'
 import { ApiErrorState, ApiForbiddenState, ApiLoading } from '@/components/shared/ApiState'
-import { deleteMedicine, listMedicines } from '@/lib/api/pharmacy'
+import { deleteMedicine, listBatches, listMedicines } from '@/lib/api/pharmacy'
 import { toMedicine } from '@/lib/api/adapters'
 import { canManageInventory, useApiList } from '@/lib/api/hooks'
 import { getApiErrorMessage } from '@/lib/api/errors'
@@ -30,6 +31,24 @@ export function MedicinesPage() {
   const [form, setForm] = useState('all')
   const [status, setStatus] = useState('all')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
+
+  // Map medicine id -> first batch id (for View/Edit links). Batches are
+  // optional for the directory; missing mappings just hide the links.
+  const [batchByMedicine, setBatchByMedicine] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    let active = true
+    listBatches({ page_size: 100 })
+      .then((page) => {
+        if (!active) return
+        const map = new Map<string, string>()
+        for (const b of page.results) {
+          if (!map.has(b.medicine)) map.set(b.medicine, b.id)
+        }
+        setBatchByMedicine(map)
+      })
+      .catch(() => { /* batches are optional for the directory links */ })
+    return () => { active = false }
+  }, [])
 
   // Backend supports category + active/low-stock filters; dosage form is
   // applied to the loaded page since the API has no form filter.
@@ -69,7 +88,11 @@ export function MedicinesPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Medicines" description={`${list.total} medicines in directory`} />
+      <PageHeader
+        title="Medicines"
+        description={`${list.total} medicines in directory`}
+        actions={manageable ? <Button asChild><Link to="/pharmacy/inventory/new"><Plus className="mr-1 h-4 w-4" /> Add Medicine</Link></Button> : undefined}
+      />
       <Card>
         <CardContent className="space-y-2 p-4">
           <div className="relative">
@@ -121,7 +144,7 @@ export function MedicinesPage() {
                 <TableBody>
                   {medicines.map((m) => (
                     <TableRow key={m.id}>
-                      <TableCell className="font-medium">{m.name}<span className="block text-[11px] font-normal text-muted-foreground">{m.id.slice(0, 8)}</span></TableCell>
+                      <TableCell className="font-medium">{m.name}</TableCell>
                       <TableCell>{m.genericName}</TableCell>
                       <TableCell className="whitespace-nowrap">{m.strength}</TableCell>
                       <TableCell><Badge variant="outline">{m.dosageForm}</Badge></TableCell>
@@ -131,15 +154,27 @@ export function MedicinesPage() {
                       <TableCell><Badge variant={m.status === 'Available' ? 'secondary' : m.status === 'Low Stock' ? 'default' : 'destructive'} className="whitespace-nowrap">{m.status}</Badge></TableCell>
                       {manageable && (
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            aria-label={`Delete ${m.name}`}
-                            onClick={() => setDeleteTarget({ id: m.id, name: m.name })}
-                          >
-                            <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
-                          </Button>
+                          <div className="flex justify-end gap-1">
+                            {batchByMedicine.get(m.id) && (
+                              <Button variant="ghost" size="sm" asChild>
+                                <Link to={`/pharmacy/inventory/${batchByMedicine.get(m.id)}`}>View</Link>
+                              </Button>
+                            )}
+                            {batchByMedicine.get(m.id) && (
+                              <Button variant="outline" size="sm" asChild>
+                                <Link to={`/pharmacy/inventory/${batchByMedicine.get(m.id)}/edit`}>Edit</Link>
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:text-destructive"
+                              aria-label={`Delete ${m.name}`}
+                              onClick={() => setDeleteTarget({ id: m.id, name: m.name })}
+                            >
+                              <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
+                            </Button>
+                          </div>
                         </TableCell>
                       )}
                     </TableRow>

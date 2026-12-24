@@ -37,7 +37,7 @@ export function AutomationDashboardPage() {
     <div className="space-y-4">
       <PageHeader
         title="Workflow Automation"
-        description="Centralized overview of automated hospital workflows · live backend"
+        description="Centralized overview of automated hospital workflows"
         actions={
           <Button variant="outline" asChild>
             <Link to="/automation/activity">View Activity Log</Link>
@@ -61,7 +61,7 @@ export function AutomationDashboardPage() {
             workflow={w}
             onToggle={() => {
               toggleWorkflow(w.id)
-              success(w.enabled ? 'Workflow disabled' : 'Workflow enabled', `${w.name} updated (mock state).`)
+              success(w.enabled ? 'Workflow disabled' : 'Workflow enabled', `${w.name} updated.`)
             }}
           />
         ))}
@@ -101,7 +101,7 @@ export function AutomationDashboardPage() {
               <Package className="h-3.5 w-3.5" /> Stock monitoring
             </span>
               <span className="inline-flex items-center gap-1">
-                <TriangleAlert className="h-3.5 w-3.5" /> Live backend — events polled every 30s
+                <TriangleAlert className="h-3.5 w-3.5" /> Events polled every 30s
               </span>
           </div>
         </CardContent>

@@ -12,6 +12,7 @@ import { ShieldAlert } from 'lucide-react'
 import { useAuth, useEffectiveRole } from '@/context/AuthContext'
 import { type MockRole } from '@/context/RoleContext'
 import { Button } from '@/components/ui/button'
+import { formatRoleLabel } from '@/lib/format'
 import { Card, CardContent } from '@/components/ui/card'
 
 function AuthLoading() {
@@ -42,7 +43,7 @@ export function RequireRole({ allowed, children }: { allowed: MockRole[]; childr
             <ShieldAlert className="h-8 w-8 text-muted-foreground" />
             <p className="font-semibold">Access restricted</p>
             <p className="text-sm text-muted-foreground">
-              This area requires one of: {allowed.join(', ')}. Your current view is “{role}”.
+              This area requires one of: {allowed.map((r) => formatRoleLabel(r)).join(', ')}. Your current view is “{formatRoleLabel(role)}”.
             </p>
             <Button variant="outline" onClick={() => window.history.back()}>
               Go back

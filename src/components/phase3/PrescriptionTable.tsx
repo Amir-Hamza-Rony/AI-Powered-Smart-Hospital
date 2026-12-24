@@ -20,7 +20,7 @@ export function PrescriptionTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Prescription ID</TableHead>
+            <TableHead>Patient</TableHead>
             <TableHead>Patient</TableHead>
             <TableHead>Doctor</TableHead>
             <TableHead>Date</TableHead>
@@ -34,7 +34,7 @@ export function PrescriptionTable({
           {prescriptions.map((p) => (
             <TableRow key={p.id}>
               <TableCell>
-                <Link to={`/prescriptions/${p.id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{p.id}</Link>
+                <Link to={`/prescriptions/${p.id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{p.patientName}</Link>
               </TableCell>
               <TableCell className="whitespace-nowrap">{p.patientName}</TableCell>
               <TableCell className="whitespace-nowrap">{p.doctorName}</TableCell>

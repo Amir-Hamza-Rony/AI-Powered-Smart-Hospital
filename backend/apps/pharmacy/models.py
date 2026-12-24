@@ -83,7 +83,9 @@ class Medicine(models.Model):
 
     @property
     def is_low_stock(self) -> bool:
-        return self.available_stock <= self.reorder_level
+        # Low Stock iff 0 < available_stock <= reorder_level.
+        # Out of Stock (available_stock == 0) is not a low stock.
+        return 0 < self.available_stock <= self.reorder_level
 
     @property
     def has_near_expiry(self) -> bool:

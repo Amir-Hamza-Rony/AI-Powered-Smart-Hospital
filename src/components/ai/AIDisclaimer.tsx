@@ -9,9 +9,9 @@ const TEXTS = {
   prescription:
     'AI prescription advisory is for clinical decision support only. A qualified physician must review and approve the final prescription.',
   prediction:
-    'Prediction is based on simulated data for frontend demonstration. Do not use for real capacity planning.',
+    'Rule-based attendance risk assessment from live appointment data. Decision support only — not a clinical finding.',
   analytics:
-    'Simulated data for frontend demonstration only. These are not real hospital statistics.',
+    'Operational aggregates from live hospital data. Decision support only — not a clinical finding.',
   general: 'AI-generated information — verify with a qualified healthcare professional.',
 } as const
 

@@ -6,6 +6,7 @@ from rest_framework import status, viewsets
 
 from apps.accounts.permissions import IsStaffUser
 from apps.audit.utils import log_audit
+from apps.automation.services import notify_followup_due
 from apps.followups.models import FollowUp, FollowUpStatus, FollowUpType
 from apps.followups.serializers import FollowUpSerializer
 from config.drf import success_response
@@ -61,6 +62,8 @@ class FollowUpViewSet(viewsets.ModelViewSet):
                    f"Follow-up created: {followup.patient.name} on {followup.date} "
                    f"({followup.type}).",
                    object_type="FollowUp", object_id=str(followup.id), request=request)
+        doctor_name = followup.doctor.name if followup.doctor else None
+        notify_followup_due(followup, followup.patient.name, doctor_name)
         return success_response(FollowUpSerializer(followup).data,
                                 message="Follow-up created.",
                                 status_code=status.HTTP_201_CREATED)

@@ -160,3 +160,21 @@ class PatientApiTests(APITestCase):
         self.assertIn("1 follow-up", message)
         self.assertTrue(
             Patient.objects.filter(id=patient.id).exists())
+
+    def test_patient_list_serializes_visit_metrics(self):
+        """Regression: GET /api/patients/ (list) must return 200 and include
+        the total_visits / upcoming_appointments / prescriptions serializer
+        methods (these previously raised AttributeError on the model)."""
+        self._auth(self.staff)
+        Patient.objects.create(
+            first_name="Metrics", last_name="Patient", date_of_birth="1990-01-01",
+            gender="Male", phone="+8801712000099", nid="199003140099")
+        response = self.client.get(reverse("patients-list"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertIn("results", data)
+        self.assertGreaterEqual(len(data["results"]), 1)
+        for row in data["results"]:
+            self.assertIn("total_visits", row)
+            self.assertIn("upcoming_appointments", row)
+            self.assertIn("prescriptions", row)

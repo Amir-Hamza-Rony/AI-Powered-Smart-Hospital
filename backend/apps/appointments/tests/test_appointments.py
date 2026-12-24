@@ -10,6 +10,7 @@ from rest_framework.test import APITestCase
 from apps.accounts.models import Role, User
 from apps.appointments.models import Appointment
 from apps.audit.models import AuditLog
+from apps.automation import models as m
 from apps.doctors.models import Doctor
 from apps.patients.models import Patient
 
@@ -200,3 +201,110 @@ class AppointmentApiTests(APITestCase):
         self.assertEqual(
             self.client.get(reverse("appointments-detail", args=[other["id"]])).status_code,
             status.HTTP_404_NOT_FOUND)
+
+    def _trigger_generators(self):
+        self.assertEqual(self.client.get(reverse("automation-reminders-list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("automation-queue-list")).status_code, 200)
+
+    def test_delete_appointment_removes_reminder_and_queue(self):
+        self._auth(self.staff)
+        today = timezone.localdate().isoformat()
+        created = self.client.post(
+            reverse("appointments-list"),
+            self._payload(date=today, time="09:30:00"), format="json").json()["data"]
+        appt_id = created["id"]
+        self._trigger_generators()
+        self.assertTrue(m.AppointmentReminder.objects.filter(appointment_id=appt_id).exists())
+        self.assertTrue(m.QueuePatient.objects.filter(appointment_id=appt_id).exists())
+        self.assertEqual(
+            m.QueuePatient.objects.get(appointment_id=appt_id).patient_id,
+            str(self.patient.id))
+        deleted = self.client.delete(reverse("appointments-detail", args=[appt_id]))
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(m.AppointmentReminder.objects.filter(appointment_id=appt_id).exists())
+        self.assertFalse(m.QueuePatient.objects.filter(appointment_id=appt_id).exists())
+
+    def test_cancel_appointment_cancels_reminder_and_removes_queue(self):
+        self._auth(self.staff)
+        today = timezone.localdate().isoformat()
+        created = self.client.post(
+            reverse("appointments-list"),
+            self._payload(date=today, time="10:30:00"), format="json").json()["data"]
+        appt_id = created["id"]
+        self._trigger_generators()
+        self.assertTrue(m.AppointmentReminder.objects.filter(appointment_id=appt_id).exists())
+        self.assertTrue(m.QueuePatient.objects.filter(appointment_id=appt_id).exists())
+        cancelled = self.client.post(reverse("appointments-cancel", args=[appt_id]))
+        self.assertEqual(cancelled.status_code, status.HTTP_200_OK)
+        reminder = m.AppointmentReminder.objects.get(appointment_id=appt_id)
+        self.assertEqual(reminder.status, m.ReminderStatus.CANCELLED)
+        self.assertFalse(m.QueuePatient.objects.filter(appointment_id=appt_id).exists())
+        self._trigger_generators()
+        self.assertFalse(m.QueuePatient.objects.filter(appointment_id=appt_id).exists())
+
+    def test_queue_only_includes_today_active_appointments(self):
+        self._auth(self.staff)
+        today = timezone.localdate().isoformat()
+        today_appt = self.client.post(
+            reverse("appointments-list"),
+            self._payload(date=today, time="11:30:00"), format="json").json()["data"]
+        future_appt = self.client.post(
+            reverse("appointments-list"),
+            self._payload(date=future(3), time="12:30:00"), format="json").json()["data"]
+        self._trigger_generators()
+        self.assertTrue(
+            m.AppointmentReminder.objects.filter(appointment_id=today_appt["id"]).exists())
+        self.assertTrue(
+            m.AppointmentReminder.objects.filter(appointment_id=future_appt["id"]).exists())
+        self.assertTrue(
+            m.QueuePatient.objects.filter(appointment_id=today_appt["id"]).exists())
+        self.assertFalse(
+            m.QueuePatient.objects.filter(appointment_id=future_appt["id"]).exists())
+
+    def test_legacy_unlinked_queue_rows_are_linked_or_pruned(self):
+        self._auth(self.staff)
+        today = timezone.localdate().isoformat()
+        today_appt = self.client.post(
+            reverse("appointments-list"),
+            self._payload(date=today, time="15:45:00"), format="json").json()["data"]
+        self.client.post(
+            reverse("appointments-list"),
+            self._payload(date=future(2), time="14:15:00"), format="json")
+        legacy_today = m.QueuePatient.objects.create(
+            serial="LEG-001", patient_name="Test Patient",
+            patient_id=str(self.patient.id), doctor_name="Dr. Tor",
+            arrival_time="03:45 PM", status=m.QueueStatus.WAITING)
+        legacy_future = m.QueuePatient.objects.create(
+            serial="LEG-002", patient_name="Test Patient",
+            patient_id=str(self.patient.id), doctor_name="Dr. Tor",
+            arrival_time="02:15 PM", status=m.QueueStatus.WAITING)
+        manual = m.QueuePatient.objects.create(
+            serial="MAN-001", patient_name="Walk In",
+            patient_id="WALKIN-1", doctor_name="Dr. Tor",
+            arrival_time="02:15 PM", status=m.QueueStatus.WAITING)
+        self._trigger_generators()
+        legacy_today.refresh_from_db()
+        self.assertEqual(legacy_today.appointment_id, today_appt["id"])
+        self.assertFalse(
+            m.QueuePatient.objects.filter(id=legacy_future.id).exists())
+        self.assertTrue(
+            m.QueuePatient.objects.filter(id=manual.id).exists())
+        self.assertEqual(
+            m.QueuePatient.objects.filter(appointment_id=today_appt["id"]).count(), 1)
+
+    def test_cancel_invalid_transition_does_not_notify(self):
+        self._auth(self.staff)
+        created = self.client.post(
+            reverse("appointments-list"),
+            self._payload(time="04:30:00"), format="json").json()["data"]
+        appt_id = created["id"]
+        self.assertEqual(
+            self.client.post(reverse("appointments-confirm", args=[appt_id])).status_code,
+            status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.post(reverse("appointments-complete", args=[appt_id])).status_code,
+            status.HTTP_200_OK)
+        rejected = self.client.post(reverse("appointments-cancel", args=[appt_id]))
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(
+            m.HospitalNotification.objects.filter(title="Appointment Cancelled").exists())

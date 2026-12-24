@@ -12,7 +12,7 @@ export function LabOrderTable({ orders }: { orders: LabOrder[] }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Order ID</TableHead>
+            <TableHead>Patient</TableHead>
             <TableHead>Patient</TableHead>
             <TableHead>Doctor</TableHead>
             <TableHead>Test</TableHead>
@@ -26,7 +26,7 @@ export function LabOrderTable({ orders }: { orders: LabOrder[] }) {
           {orders.map((o) => (
             <TableRow key={o.id}>
               <TableCell>
-                <Link to={`/lab/${o.id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{o.id}</Link>
+                <Link to={`/lab/${o.id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{o.patientName}</Link>
               </TableCell>
               <TableCell className="whitespace-nowrap">{o.patientName}</TableCell>
               <TableCell className="whitespace-nowrap">{o.doctorName}</TableCell>

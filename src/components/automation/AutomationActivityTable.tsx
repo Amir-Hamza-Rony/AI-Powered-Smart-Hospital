@@ -17,7 +17,7 @@ export function AutomationActivityTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Event ID</TableHead>
+            <TableHead>Workflow</TableHead>
             <TableHead>Workflow</TableHead>
             <TableHead>Event Type</TableHead>
             <TableHead>Description</TableHead>
@@ -30,7 +30,7 @@ export function AutomationActivityTable({
         <TableBody>
           {events.map((e) => (
             <TableRow key={e.id}>
-              <TableCell className="font-medium whitespace-nowrap">{e.id}</TableCell>
+              <TableCell className="font-medium whitespace-nowrap">{e.workflow}</TableCell>
               <TableCell className="whitespace-nowrap">
                 <Badge variant="outline" className="whitespace-nowrap">
                   {e.workflow}

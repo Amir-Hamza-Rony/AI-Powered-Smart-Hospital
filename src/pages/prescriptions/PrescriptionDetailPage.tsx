@@ -86,8 +86,8 @@ export function PrescriptionDetailPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={rx.id}
-        description={`${rx.date} · ${rx.status}`}
+        title={`${rx.patientName} — ${rx.doctorName}`}
+        description={`${rx.id} · ${rx.date} · ${rx.status}`}
         actions={
           <>
             <Button variant="outline" size="sm" asChild><Link to="/prescriptions"><ArrowLeft className="mr-1 h-4 w-4" /> Back</Link></Button>

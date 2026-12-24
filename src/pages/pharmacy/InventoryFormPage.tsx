@@ -72,11 +72,11 @@ export function InventoryFormPage({ mode }: { mode: 'add' | 'edit' }) {
   const [dosageForm, setDosageForm] = useState(DOSAGE_FORMS[0])
   const [manufacturer, setManufacturer] = useState('')
   const [batchNumber, setBatchNumber] = useState('')
-  const [quantity, setQuantity] = useState('0')
-  const [unitPrice, setUnitPrice] = useState('0')
-  const [purchasePrice, setPurchasePrice] = useState('0')
-  const [expiryDate, setExpiryDate] = useState('2027-06-30')
-  const [reorderLevel, setReorderLevel] = useState('100')
+  const [quantity, setQuantity] = useState('')
+  const [unitPrice, setUnitPrice] = useState('')
+  const [purchasePrice, setPurchasePrice] = useState('')
+  const [expiryDate, setExpiryDate] = useState('')
+  const [reorderLevel, setReorderLevel] = useState('')
 
   useEffect(() => {
     if (mode !== 'edit' || !id) return

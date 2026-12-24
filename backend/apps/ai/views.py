@@ -35,6 +35,7 @@ from apps.ai.serializers import (
 )
 from apps.appointments.models import Appointment
 from apps.audit.utils import log_audit
+from apps.automation.services import notify_ai_insight_awaiting_review
 from apps.doctors.models import Doctor
 from apps.laboratory.models import LabOrderItem
 from apps.patients.models import Patient
@@ -134,6 +135,14 @@ class SymptomCheckView(APIView):
         _audit_analysis(
             request, session,
             f"Symptom assessment generated (triage: {result['level']}).")
+        patient_name = "Unknown patient"
+        if data.get("patient"):
+            try:
+                pat = Patient.objects.get(pk=data["patient"])
+                patient_name = pat.name
+            except Patient.DoesNotExist:
+                pass
+        notify_ai_insight_awaiting_review(insight.title, patient_name, "Symptom Checker")
         return success_response(
             {**result, "session": str(session.id), "insight": str(insight.id)},
             message="Triage assessment generated.",
@@ -162,6 +171,7 @@ class ClinicalSummaryView(APIView):
             f"Clinical summary — {patient.name}", {"summary": summary})
         _audit_analysis(request, session,
                         f"Clinical summary requested for {patient.name}.")
+        notify_ai_insight_awaiting_review(insight.title, patient.name, "Clinical Assistant")
         return success_response(
             {"summary": summary, "session": str(session.id),
              "insight": str(insight.id)},
@@ -192,6 +202,7 @@ class ClinicalAskView(APIView):
             session, "clinical_answer", "Clinical Q&A",
             {"question": question, "answer": answer})
         _audit_analysis(request, session, "Clinical question answered.")
+        notify_ai_insight_awaiting_review(insight.title, patient.name, "Clinical Assistant")
         return success_response(
             {"answer": answer, "session": str(session.id),
              "insight": str(insight.id)},
@@ -231,6 +242,8 @@ class PrescriptionAdvisoryView(APIView):
             session, "advisory",
             f"Prescription advisory — {advisory['overallSeverity']}", advisory)
         _audit_analysis(request, session, "Prescription advisory generated.")
+        patient_name = patient.name if patient else "Unknown patient"
+        notify_ai_insight_awaiting_review(insight.title, patient_name, "Prescription Advisory")
         return success_response(
             {**advisory, "session": str(session.id), "insight": str(insight.id)},
             message="Advisory generated.",
@@ -342,15 +355,26 @@ class HealthAnalyticsView(APIView):
             request.query_params.get("range", "7d"), 7)
         today = timezone.localdate()
         start = today - timedelta(days=days - 1)
-        in_window = Q(date__gte=start, date__lte=today)
+
+        # The daily series runs from `start` through the latest appointment
+        # date (today, or the last seeded/upcoming appointment) so that
+        # future-dated appointments are not silently dropped from the chart.
+        window_end = today
+        last_appointment = (Appointment.objects
+                            .filter(date__gte=start)
+                            .order_by("-date")
+                            .values_list("date", flat=True)
+                            .first())
+        if last_appointment is not None and last_appointment > window_end:
+            window_end = last_appointment
 
         daily = []
         cursor = start
-        while cursor <= today:
+        while cursor <= window_end:
             day_appointments = Appointment.objects.filter(date=cursor)
             daily.append({
                 "label": cursor.strftime("%b %d"),
-                "visits": day_appointments.filter(status="Completed").count(),
+                "visits": day_appointments.count(),
                 "appointments": day_appointments.count(),
             })
             cursor += timedelta(days=1)
@@ -378,10 +402,11 @@ class HealthAnalyticsView(APIView):
             visit_count=Count("appointments",
                               filter=Q(appointments__date__gte=start))).order_by(
             "-visit_count")[:5])
-        peak_appointments = max([doctor.visit_count for doctor in doctors] + [1])
+        total_visits = Appointment.objects.filter(
+            date__gte=start).count()
         doctor_names = {str(doctor.id): doctor.name for doctor in doctors}
         return success_response({
-            "range": {"start": str(start), "end": str(today)},
+            "range": {"start": str(start), "end": str(window_end)},
             "visits": {
                 "labels": [row["label"] for row in daily],
                 "visits": [row["visits"] for row in daily],
@@ -416,7 +441,8 @@ class HealthAnalyticsView(APIView):
             ],
             "doctorUtilization": [
                 {"doctor": doctor_names.get(str(doctor.id), "—"),
-                 "utilization": round(doctor.visit_count / peak_appointments * 100)}
+                 "utilization": (round(doctor.visit_count * 100 / total_visits)
+                                  if total_visits > 0 else 0)}
                 for doctor in doctors
             ],
             "disclaimer": ("Operational aggregates from live hospital data. "

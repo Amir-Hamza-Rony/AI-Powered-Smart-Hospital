@@ -3,6 +3,7 @@ import { Megaphone, Users } from 'lucide-react'
 import { useAutomationStore } from '@/store/AutomationStore'
 import { useToast } from '@/context/ToastContext'
 import type { QueueStatus } from '@/data/types'
+import { getCurrentQueuePatient, getWaitingQueuePatients } from '@/lib/queue'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatCard } from '@/components/shared/StatCard'
 import { QueueHero, QueueTable } from '@/components/automation/LiveQueue'
@@ -22,10 +23,15 @@ export function QueuePage() {
     completeConsultation,
     skipPatient,
     autoAdvanceQueue,
+    refresh,
   } = useAutomationStore()
   const { success } = useToast()
   const [statusFilter, setStatusFilter] = useState('all')
   const [autoUpdate, setAutoUpdate] = useState(false)
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
 
   useEffect(() => {
     if (!autoUpdate) return
@@ -34,8 +40,8 @@ export function QueuePage() {
   }, [autoUpdate, autoAdvanceQueue])
 
   const ordered = useMemo(() => [...queue].sort((a, b) => a.serial.localeCompare(b.serial)), [queue])
-  const waiting = queue.filter((q) => q.status === 'Waiting')
-  const current = [...queue].reverse().find((q) => q.status === 'Called')
+  const waiting = getWaitingQueuePatients(queue)
+  const current = getCurrentQueuePatient(queue)
   const nowServing = [...queue].reverse().find((q) => q.status === 'In Consultation')
   const next = waiting[0]
   const avgWait = waiting.length
@@ -49,7 +55,7 @@ export function QueuePage() {
     <div className="space-y-4">
       <PageHeader
         title="Waiting Room Live Queue"
-        description="Waiting Room Live Queue · live backend"
+        description="Waiting Room Live Queue"
         actions={
           <Button
             onClick={() => {
@@ -63,7 +69,7 @@ export function QueuePage() {
         }
       />
 
-      <QueueHero current={current} nowServing={nowServing} next={next} />
+      <QueueHero current={current} nowServing={nowServing} next={next} waitingCount={waiting.length} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={Users} label="Waiting Now" value={waiting.length} hint="In the waiting room" />
@@ -79,7 +85,7 @@ export function QueuePage() {
             <p className="text-sm font-medium">Auto Update Queue {autoUpdate ? '· ON' : '· OFF'}</p>
           </div>
           <p className="text-xs text-muted-foreground">
-            Live backend — advances the queue every {AUTO_MS / 1000}s via polling. No WebSocket connection.
+            Queue updates automatically every {AUTO_MS / 1000}s.
           </p>
           <Button
             size="sm"

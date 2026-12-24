@@ -49,6 +49,15 @@ function calcRow(r: DraftItem) {
   return Math.max(0, qty * price - disc + tax)
 }
 
+/** Today as YYYY-MM-DD, optionally offset by `days`. */
+function todayPlus(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
+}
+
 export function CreateInvoicePage() {
   const { success, error } = useToast()
   const navigate = useNavigate()
@@ -60,8 +69,8 @@ export function CreateInvoicePage() {
 
   const [patientId, setPatientId] = useState('')
   const [serviceType, setServiceType] = useState<InvoiceServiceType>('Consultation')
-  const [issueDate, setIssueDate] = useState('2026-10-01')
-  const [dueDate, setDueDate] = useState('2026-10-08')
+  const [issueDate, setIssueDate] = useState(todayPlus(0))
+  const [dueDate, setDueDate] = useState(todayPlus(14))
   const [terms, setTerms] = useState('Net 7')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<DraftItem[]>([{ ...EMPTY_ITEM }])
