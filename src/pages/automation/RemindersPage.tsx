@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Search, Send, CalendarClock, CheckCircle2, UserX, BellRing } from 'lucide-react'
 import { useAutomationStore } from '@/store/AutomationStore'
 import { useToast } from '@/context/ToastContext'
@@ -20,8 +20,11 @@ const PAGE_SIZE = 8
 const STATUSES: ReminderStatus[] = ['Scheduled', 'Pending', 'Sent', 'Failed', 'Cancelled']
 
 export function RemindersPage() {
-  const { reminders, sendReminder, rescheduleReminder, cancelReminder } = useAutomationStore()
+  const { reminders, sendReminder, rescheduleReminder, cancelReminder, refresh } = useAutomationStore()
   const { success } = useToast()
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [risk, setRisk] = useState('all')
@@ -57,7 +60,7 @@ export function RemindersPage() {
     <div className="space-y-4">
       <PageHeader
         title="Appointment Reminders"
-        description="Automated reminder workflow · live backend"
+        description="Automated reminder workflow"
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

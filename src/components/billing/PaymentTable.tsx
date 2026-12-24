@@ -13,7 +13,7 @@ export function PaymentTable({ payments }: { payments: Payment[] }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Transaction ID</TableHead>
+            <TableHead>Reference</TableHead>
             <TableHead>Invoice #</TableHead>
             <TableHead>Patient</TableHead>
             <TableHead className="text-right">Amount</TableHead>
@@ -28,10 +28,10 @@ export function PaymentTable({ payments }: { payments: Payment[] }) {
         <TableBody>
           {payments.map((p) => (
             <TableRow key={p.id}>
-              <TableCell className="whitespace-nowrap font-medium">{p.id}</TableCell>
+              <TableCell className="whitespace-nowrap font-medium">{p.reference}</TableCell>
               <TableCell>
                 <Link to={`/billing/invoices/${p.invoiceId}`} className="whitespace-nowrap font-medium text-primary hover:underline">
-                  {p.invoiceId}
+                  —
                 </Link>
               </TableCell>
               <TableCell className="whitespace-nowrap">{p.patientName}</TableCell>

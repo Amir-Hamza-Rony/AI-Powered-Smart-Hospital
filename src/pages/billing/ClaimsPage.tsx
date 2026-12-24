@@ -224,7 +224,7 @@ export function ClaimsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Insurance Claims"
-        description={`${list.total} claim${list.total === 1 ? '' : 's'} · live backend`}
+        description={`${list.total} claim${list.total === 1 ? '' : 's'}`}
         actions={
           canManage ? (
             <Button onClick={() => setSubmitOpen(true)}>
@@ -391,14 +391,14 @@ export function ClaimsPage() {
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle>Submit Insurance Claim</DialogTitle>
-            <DialogDescription>Link an issued invoice to an insurer (live backend).</DialogDescription>
+            <DialogDescription>Link an issued invoice to an insurer.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             <div className="space-y-1.5">
               <Label>Invoice *</Label>
               <Select value={formInvoiceId} onValueChange={(v) => { setFormInvoiceId(v); clearClaimFieldError('invoice') }}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select a real invoice" />
+                  <SelectValue placeholder="Select an invoice" />
                 </SelectTrigger>
                 <SelectContent>
                   {invoices.map((inv) => (

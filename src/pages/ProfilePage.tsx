@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser, updateCurrentUser, changePassword, type BackendUser } from '@/lib/api/auth'
 import { getApiErrorMessage } from '@/lib/api/errors'
+import { formatDepartmentLabel, formatRoleLabel } from '@/lib/format'
 import { ApiError } from '@/lib/api/client'
 
 type EditState = { first_name: string; last_name: string; phone: string }
@@ -106,12 +107,12 @@ export function ProfilePage() {
         <CardContent className="space-y-2 text-sm">
           <div className="flex justify-between"><span className="text-muted-foreground">Name</span><strong>{profile.name}</strong></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Email</span><strong>{profile.email}</strong></div>
-          <div className="flex justify-between"><span className="text-muted-foreground">Role</span><strong>{profile.role}</strong></div>
+          <div className="flex justify-between"><span className="text-muted-foreground">Role</span><strong>{formatRoleLabel(profile.role)}</strong></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Phone</span><strong>{profile.phone || '—'}</strong></div>
           {profile.role === 'DOCTOR' && (
             <>
               <div className="flex justify-between"><span className="text-muted-foreground">Specialty</span><strong>{profile.specialization || '—'}</strong></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Department</span><strong>{profile.department || '—'}</strong></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Department</span><strong>{profile.department ? formatDepartmentLabel(profile.department) : '—'}</strong></div>
             </>
           )}
           <p className="text-xs text-muted-foreground">Photo/avatar is not supported by the account model.</p>

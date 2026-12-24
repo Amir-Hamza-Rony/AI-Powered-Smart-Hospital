@@ -21,6 +21,15 @@ class MedicineSerializer(serializers.ModelSerializer):
     has_near_expiry = serializers.BooleanField(read_only=True)
     stock_status = serializers.CharField(read_only=True)
 
+    def validate_name(self, value):
+        qs = Medicine.objects.filter(name=value)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(
+                "A medicine with this name already exists.")
+        return value
+
     class Meta:
         model = Medicine
         fields = (
@@ -98,6 +107,29 @@ class DispensingRecordSerializer(serializers.ModelSerializer):
             "date", "status", "notes", "items", "created_at", "updated_at",
         )
         read_only_fields = ("id", "created_at", "updated_at")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Records created from a prescription but without explicit items
+        # inherit the prescription's items so the list shows real rows.
+        if not instance.items.exists() and instance.prescription_id:
+            derived = []
+            for item in instance.prescription.items.all():
+                unit_price = "0.00"
+                if item.medicine_id is not None:
+                    unit_price = str(item.medicine.unit_price)
+                derived.append({
+                    "id": None,
+                    "medicine": str(item.medicine_id) if item.medicine_id is not None else "",
+                    "medicine_name": item.medicine_name,
+                    "batch_number": None,
+                    "quantity": item.quantity,
+                    "dispensed_quantity": 0,
+                    "remaining": item.quantity,
+                    "unit_price": unit_price,
+                })
+            data["items"] = derived
+        return data
 
     def validate_date(self, value):
         if value > timezone.localdate():

@@ -10,6 +10,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useAuth } from '@/context/AuthContext'
 import type {
   AppointmentReminder,
   AutomationEvent,
@@ -75,6 +76,7 @@ interface AutomationStoreValue {
   notifications: HospitalNotification[]
   unreadCount: number
   loading: boolean
+  refresh: () => Promise<void>
   toggleWorkflow: (id: WorkflowId) => void
   sendReminder: (id: string) => void
   rescheduleReminder: (id: string) => void
@@ -97,6 +99,7 @@ interface AutomationStoreValue {
 }
 
 export function AutomationStoreProvider({ children }: { children: ReactNode }) {
+  const { user, isAuthenticated, isDemo, loading: authLoading } = useAuth()
   const [workflows, setWorkflows] = useState<WorkflowAutomation[]>([])
   const [reminders, setReminders] = useState<AppointmentReminder[]>([])
   const [labAlerts, setLabAlerts] = useState<LabCompletionAlert[]>([])
@@ -166,21 +169,59 @@ export function AutomationStoreProvider({ children }: { children: ReactNode }) {
     fetchPurchaseRequests, fetchQueuePatients, fetchEvents, fetchNotifications,
   ])
 
+  const refresh = useCallback(async () => {
+    if (!localStorage.getItem('smh_access_token')) return
+    try {
+      await fetchAll()
+    } catch {
+      setLoading(false)
+    }
+  }, [fetchAll])
+
+  const resetStore = useCallback(() => {
+    setWorkflows([])
+    setReminders([])
+    setLabAlerts([])
+    setStockAlerts([])
+    setPurchaseRequests([])
+    setQueue([])
+    setEvents([])
+    setNotifications([])
+  }, [])
+
   /* ---------------- initial load + polling ---------------- */
 
   useEffect(() => {
+    if (authLoading) return
+    // Stop polling when signed out / demo mode (no backend session): polling
+    // would only produce 401s in the server log and leak prior user data.
+    const hasToken = Boolean(localStorage.getItem('smh_access_token'))
+    if (!hasToken || !isAuthenticated || isDemo) {
+      if (pollRef.current) {
+        clearInterval(pollRef.current)
+        pollRef.current = null
+      }
+      resetStore()
+      setLoading(false)
+      return
+    }
     let active = true
+    setLoading(true)
     fetchAll().catch(() => {
       if (active) setLoading(false)
     })
+    if (pollRef.current) clearInterval(pollRef.current)
     pollRef.current = setInterval(() => {
       void fetchEvents()
     }, POLL_MS)
     return () => {
       active = false
-      if (pollRef.current) clearInterval(pollRef.current)
+      if (pollRef.current) {
+        clearInterval(pollRef.current)
+        pollRef.current = null
+      }
     }
-  }, [fetchAll, fetchEvents])
+  }, [authLoading, isAuthenticated, isDemo, user?.id, fetchAll, fetchEvents, resetStore])
 
   /* ---------------- mutators ---------------- */
 
@@ -374,7 +415,7 @@ export function AutomationStoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AutomationStoreValue>(
     () => ({
       workflows, reminders, labAlerts, stockAlerts, purchaseRequests, queue,
-      events, notifications, unreadCount, loading,
+      events, notifications, unreadCount, loading, refresh,
       toggleWorkflow: handleToggleWorkflow,
       sendReminder: handleSendReminder,
       rescheduleReminder: handleRescheduleReminder,
@@ -396,7 +437,7 @@ export function AutomationStoreProvider({ children }: { children: ReactNode }) {
       deleteNotification: handleDeleteNotification,
     }),
     [workflows, reminders, labAlerts, stockAlerts, purchaseRequests, queue,
-      events, notifications, unreadCount, loading,
+      events, notifications, unreadCount, loading, refresh,
       handleToggleWorkflow, handleSendReminder, handleRescheduleReminder,
       handleCancelReminder, handleNotifyDoctor, handleNotifyPatient,
       handleMarkLabReviewed, handleSimulateLabCompletion,

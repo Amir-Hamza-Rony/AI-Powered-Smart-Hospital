@@ -1,4 +1,5 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, LogIn, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useAuth, useEffectiveRole } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
@@ -8,6 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher'
+import { listPatientsLookup, listDoctorsLookup } from '@/lib/api/lookups'
+import type { LookupPatient, LookupDoctor } from '@/lib/api/lookups'
+import { listNotifications } from '@/lib/api/automation'
+import type { BackendNotification } from '@/lib/api/automation'
 
 interface HeaderProps {
   collapsed: boolean
@@ -15,11 +20,84 @@ interface HeaderProps {
   onOpenMobileNav: () => void
 }
 
+interface SearchResult {
+  kind: 'patient' | 'doctor'
+  id: string
+  label: string
+  sub: string
+}
+
 export function Header({ collapsed, onToggleCollapse, onOpenMobileNav }: HeaderProps) {
   const { roleMeta } = useEffectiveRole()
   const { user, isDemo, logout } = useAuth()
   const { success } = useToast()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [search, setSearch] = useState('')
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
+  const [notifications, setNotifications] = useState<BackendNotification[]>([])
+
+  // Global search: query patients and doctors, show a results dropdown.
+  useEffect(() => {
+    const q = search.trim()
+    if (q.length < 2) {
+      setSearchResults([])
+      return
+    }
+    let active = true
+    const load = async () => {
+      try {
+        const [patientsPage, doctorsPage] = await Promise.all([
+          listPatientsLookup({ search: q, page_size: 5 }),
+          listDoctorsLookup({ search: q, page_size: 5 }),
+        ])
+        if (!active) return
+        const results: SearchResult[] = [
+          ...(patientsPage.results ?? []).map((p: LookupPatient) => ({
+            kind: 'patient' as const,
+            id: p.id,
+            label: p.name,
+            sub: p.phone,
+          })),
+          ...(doctorsPage.results ?? []).map((d: LookupDoctor) => ({
+            kind: 'doctor' as const,
+            id: d.id,
+            label: d.name,
+            sub: d.specialization,
+          })),
+        ]
+        setSearchResults(results.slice(0, 8))
+      } catch {
+        if (active) setSearchResults([])
+      }
+    }
+    load()
+    return () => {
+      active = false
+    }
+  }, [search])
+
+  // Unread notification count for the bell badge.
+  useEffect(() => {
+    if (!user) {
+      setNotifications([])
+      return
+    }
+    let active = true
+    listNotifications({ page_size: 20 })
+      .then((page) => {
+        if (!active) return
+        setNotifications((page.results ?? []).filter((n) => !n.read))
+      })
+      .catch(() => {
+        /* notifications are optional in the header */
+      })
+    return () => {
+      active = false
+    }
+  }, [user, location.pathname])
+
+  const unreadCount = notifications.length
 
   async function handleLogout() {
     await logout()
@@ -45,10 +123,35 @@ export function Header({ collapsed, onToggleCollapse, onOpenMobileNav }: HeaderP
         {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
       </Button>
 
-      {/* Search (decorative) */}
+      {/* Search with results dropdown */}
       <div className="relative hidden w-64 md:block lg:w-80">
         <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input placeholder="Search patients, doctors…" className="pl-9" aria-label="Global search" />
+        <Input
+          placeholder="Search patients, doctors…"
+          className="pl-9"
+          aria-label="Global search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        {search.trim().length >= 2 && searchResults.length > 0 && (
+          <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover p-1 shadow-md">
+            {searchResults.map((r) => (
+              <button
+                key={`${r.kind}-${r.id}`}
+                type="button"
+                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent"
+                onClick={() => {
+                  if (r.kind === 'patient') navigate(`/patients/${r.id}`)
+                  else navigate(`/doctors/${r.id}`)
+                  setSearch('')
+                }}
+              >
+                <span className="font-medium">{r.label}</span>
+                <span className="text-xs text-muted-foreground">{r.sub}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
@@ -56,8 +159,18 @@ export function Header({ collapsed, onToggleCollapse, onOpenMobileNav }: HeaderP
           {roleMeta.label} view
         </Badge>
 
-        <Button variant="ghost" size="icon" aria-label="Notifications">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Notifications"
+          onClick={() => navigate('/notifications')}
+        >
           <Bell className="h-4 w-4" />
+          {unreadCount > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
         </Button>
 
         <ThemeToggle />

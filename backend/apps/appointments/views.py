@@ -1,6 +1,7 @@
 """Appointment endpoints (Phase 8)."""
 
 from django.db.models import Q
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -10,8 +11,31 @@ from apps.accounts.permissions import IsStaffUser
 from apps.appointments.models import Appointment, AppointmentStatus
 from apps.appointments.serializers import AppointmentSerializer
 from apps.audit.utils import log_audit
+from apps.automation.services import notify_appointment_booked, notify_appointment_cancelled
 from apps.patients.scoping import scope_to_patient
 from config.drf import error_response, success_response
+
+
+def _cleanup_appointment_automation(appointment, *, delete_reminder: bool = False):
+    """Remove/cancel generated reminder and queue rows for an appointment."""
+    from apps.automation import models as am
+
+    appointment_id = str(appointment.id)
+    reminders = am.AppointmentReminder.objects.filter(appointment_id=appointment_id)
+    if delete_reminder:
+        reminders.delete()
+    else:
+        reminders.exclude(status=am.ReminderStatus.CANCELLED).update(
+            status=am.ReminderStatus.CANCELLED, updated_at=timezone.now())
+
+    am.QueuePatient.objects.filter(appointment_id=appointment_id).delete()
+    # Also clean legacy generated rows created before appointment linkage existed.
+    am.QueuePatient.objects.filter(
+        appointment_id="",
+        patient_id=str(appointment.patient_id),
+        doctor_name=f"Dr. {appointment.doctor.last_name}",
+        arrival_time=appointment.time.strftime("%I:%M %p"),
+    ).delete()
 
 
 @extend_schema(tags=["appointments"], summary="Appointment management")
@@ -74,6 +98,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                    f"Appointment booked: {appointment.patient.name} with {appointment.doctor.name} "
                    f"on {appointment.date} {appointment.time}.",
                    object_type="Appointment", object_id=str(appointment.id), request=request)
+        notify_appointment_booked(appointment, appointment.patient.name, appointment.doctor.name)
         return success_response(AppointmentSerializer(appointment).data,
                                 message="Appointment created.",
                                 status_code=status.HTTP_201_CREATED)
@@ -90,6 +115,8 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                        f"Appointment {old_status} → {appointment.status}: {appointment.patient.name} "
                        f"with {appointment.doctor.name} on {appointment.date}.",
                        object_type="Appointment", object_id=str(appointment.id), request=request)
+            if appointment.status in (AppointmentStatus.CANCELLED, AppointmentStatus.COMPLETED):
+                _cleanup_appointment_automation(appointment)
         else:
             log_audit(request.user, "APPOINTMENT_UPDATED", "appointments",
                        f"Appointment updated: {appointment.patient.name} "
@@ -100,6 +127,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         appointment_id = str(instance.id)
         label = f"{instance.patient.name} with {instance.doctor.name} on {instance.date}"
+        _cleanup_appointment_automation(instance, delete_reminder=True)
         instance.delete()
         log_audit(self.request.user, "APPOINTMENT_UPDATED", "appointments",
                    f"Appointment deleted: {label}.",
@@ -117,6 +145,8 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 status_code=status.HTTP_400_BAD_REQUEST)
         appointment.status = target
         appointment.save(update_fields=["status", "updated_at"])
+        if target in (AppointmentStatus.CANCELLED, AppointmentStatus.COMPLETED):
+            _cleanup_appointment_automation(appointment)
         log_audit(request.user, "APPOINTMENT_UPDATED", "appointments",
                    f"Appointment {target.lower()}: {appointment.patient.name} "
                    f"with {appointment.doctor.name} on {appointment.date}.",
@@ -137,4 +167,10 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     @extend_schema(summary="Cancel a pending/confirmed appointment", request=None)
     @action(detail=True, methods=["post"])
     def cancel(self, request, *args, **kwargs):
-        return self._transition(request, AppointmentStatus.CANCELLED)
+        appointment = self.get_object()
+        patient_name = appointment.patient.name
+        doctor_name = appointment.doctor.name
+        response = self._transition(request, AppointmentStatus.CANCELLED)
+        if response.status_code < 400:
+            notify_appointment_cancelled(appointment, patient_name, doctor_name)
+        return response

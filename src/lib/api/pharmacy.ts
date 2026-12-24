@@ -166,6 +166,10 @@ export function createBatch(input: BatchInput) {
   return apiFetch<BackendMedicineBatch>('/pharmacy/batches/', { method: 'POST', body: input })
 }
 
+export function deleteBatch(id: string) {
+  return apiFetch<never>(`/pharmacy/batches/${id}/`, { method: 'DELETE' })
+}
+
 export function updateBatch(id: string, input: Partial<BatchInput>) {
   return apiFetch<BackendMedicineBatch>(`/pharmacy/batches/${id}/`, { method: 'PATCH', body: input })
 }

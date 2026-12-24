@@ -37,11 +37,11 @@ export function DuesTable({
             <TableRow key={d.id}>
               <TableCell>
                 <span className="block whitespace-nowrap font-medium">{d.patientName}</span>
-                <span className="block text-xs text-muted-foreground">{d.patientId}</span>
+                <span className="block text-xs text-muted-foreground">{d.patientPhone}</span>
               </TableCell>
               <TableCell>
                 <Link to={`/billing/invoices/${d.invoiceId}`} className="whitespace-nowrap font-medium text-primary hover:underline">
-                  {d.invoiceId}
+                  —
                 </Link>
               </TableCell>
               <TableCell className="whitespace-nowrap">{d.invoiceDate}</TableCell>

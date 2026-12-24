@@ -6,7 +6,8 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { UsersPage } from '@/pages/admin/UsersPage'
-import { NotFoundPage, PlaceholderPage } from '@/pages/PlaceholderPage'
+import { SettingsPage } from '@/pages/admin/SettingsPage'
+import { NotFoundPage } from '@/pages/PlaceholderPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { PatientsPage } from '@/pages/patients/PatientsPage'
 import { PatientDetailPage } from '@/pages/patients/PatientDetailPage'
@@ -91,9 +92,9 @@ export function AppRoutes() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/profile" element={<ProfilePage />} />
 
-        <Route path="/patients" element={guard(STAFF_ROLES, <PatientsPage />)} />
+        <Route path="/patients" element={guard([...STAFF_ROLES, 'patient'], <PatientsPage />)} />
         <Route path="/patients/new" element={guard(STAFF_ROLES, <PatientFormPage mode="add" />)} />
-        <Route path="/patients/:id" element={guard(STAFF_ROLES, <PatientDetailPage />)} />
+        <Route path="/patients/:id" element={guard([...STAFF_ROLES, 'patient'], <PatientDetailPage />)} />
         <Route path="/patients/:id/edit" element={guard(STAFF_ROLES, <PatientFormPage mode="edit" />)} />
 
         <Route path="/doctors" element={guard(STAFF_ROLES, <DoctorsPage />)} />
@@ -102,23 +103,23 @@ export function AppRoutes() {
         <Route path="/doctors/:id" element={guard(STAFF_ROLES, <DoctorDetailPage />)} />
         <Route path="/doctors/:id/edit" element={guard(STAFF_ROLES, <DoctorFormPage mode="edit" />)} />
 
-        <Route path="/appointments" element={guard(STAFF_ROLES, <AppointmentsPage />)} />
+        <Route path="/appointments" element={guard([...STAFF_ROLES, 'patient'], <AppointmentsPage />)} />
         <Route path="/appointments/new" element={guard(STAFF_ROLES, <NewAppointmentPage />)} />
         <Route path="/appointments/:id" element={guard(STAFF_ROLES, <AppointmentDetailPage />)} />
 
-        <Route path="/prescriptions" element={guard(STAFF_ROLES, <PrescriptionsPage />)} />
+        <Route path="/prescriptions" element={guard([...STAFF_ROLES, 'patient'], <PrescriptionsPage />)} />
         <Route path="/prescriptions/new" element={guard(STAFF_ROLES, <NewPrescriptionPage />)} />
-        <Route path="/prescriptions/:id" element={guard(STAFF_ROLES, <PrescriptionDetailPage />)} />
+        <Route path="/prescriptions/:id" element={guard([...STAFF_ROLES, 'patient'], <PrescriptionDetailPage />)} />
         <Route path="/prescriptions/:id/edit" element={guard(STAFF_ROLES, <NewPrescriptionPage mode="edit" />)} />
 
         <Route path="/medicines" element={guard(STAFF_ROLES, <MedicinesPage />)} />
         <Route path="/follow-ups" element={guard(STAFF_ROLES, <FollowUpsPage />)} />
 
         <Route path="/lab" element={guard(STAFF_ROLES, <LabDashboardPage />)} />
-        <Route path="/lab/orders" element={guard(STAFF_ROLES, <LabDashboardPage />)} />
-        <Route path="/lab/tests" element={guard(STAFF_ROLES, <LabTestsPage />)} />
+        <Route path="/lab/orders" element={guard([...STAFF_ROLES, 'patient'], <LabDashboardPage />)} />
+        <Route path="/lab/tests" element={guard([...STAFF_ROLES, 'patient'], <LabTestsPage />)} />
         <Route path="/lab/new" element={guard(STAFF_ROLES, <NewLabOrderPage />)} />
-        <Route path="/lab/:id" element={guard(STAFF_ROLES, <LabOrderDetailPage />)} />
+        <Route path="/lab/:id" element={guard([...STAFF_ROLES, 'patient'], <LabOrderDetailPage />)} />
 
         <Route path="/pharmacy" element={guard(STAFF_ROLES, <PharmacyDashboardPage />)} />
         <Route path="/pharmacy/inventory" element={guard(STAFF_ROLES, <InventoryPage />)} />
@@ -157,7 +158,7 @@ export function AppRoutes() {
 
         <Route path="/notifications" element={<NotificationsPage />} />
 
-        <Route path="/settings" element={guard(ADMIN_ROLES, <PlaceholderPage title="Settings" />)} />
+        <Route path="/settings" element={guard(ADMIN_ROLES, <SettingsPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

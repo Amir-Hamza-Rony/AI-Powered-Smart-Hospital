@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { useToast } from '@/context/ToastContext'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { DataPagination } from '@/components/shared/DataPagination'
 import { ApiErrorState, ApiForbiddenState, ApiLoading } from '@/components/shared/ApiState'
 import { PharmacyInventoryTable } from '@/components/phase3/PharmacyInventoryTable'
-import { listBatches, listMedicines, type BackendMedicine } from '@/lib/api/pharmacy'
+import { deleteBatch, listBatches, listMedicines, type BackendMedicine } from '@/lib/api/pharmacy'
 import { toInventoryItem } from '@/lib/api/adapters'
 import { canManageInventory } from '@/lib/api/hooks'
+import { getApiErrorMessage } from '@/lib/api/errors'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import type { InventoryItem } from '@/data/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -23,7 +26,9 @@ const WINDOW_SIZE = 100
 
 export function InventoryPage() {
   const { user } = useAuth()
+  const { success, error } = useToast()
   const [query, setQuery] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null)
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
   const [items, setItems] = useState<InventoryItem[]>([])
@@ -65,6 +70,17 @@ export function InventoryPage() {
     }
   }, [query, status, nonce])
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    try {
+      await deleteBatch(deleteTarget.id)
+      success('Batch deleted', `${deleteTarget.batchNumber} removed.`)
+      setDeleteTarget(null)
+    } catch (err) {
+      error('Delete failed', getApiErrorMessage(err, 'Request failed.'))
+    }
+  }
+
   const reset = () => setPage(1)
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -103,11 +119,20 @@ export function InventoryPage() {
       ) : (
         <Card>
           <CardContent className="p-2 sm:p-4">
-            <PharmacyInventoryTable items={pageItems} />
+            <PharmacyInventoryTable items={pageItems} onDelete={setDeleteTarget} />
             <DataPagination page={safePage} totalPages={totalPages} total={items.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
           </CardContent>
         </Card>
       )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
+        title={`Delete batch ${deleteTarget?.batchNumber ?? ''}?`}
+        description="This permanently removes the batch from inventory. Dispensing records linked to this batch cannot be deleted."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

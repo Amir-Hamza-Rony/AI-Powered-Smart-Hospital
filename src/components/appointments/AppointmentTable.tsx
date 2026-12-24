@@ -28,7 +28,7 @@ export function AppointmentTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>ID</TableHead>
+            <TableHead>Patient</TableHead>
             <TableHead>Patient</TableHead>
             <TableHead>Doctor</TableHead>
             <TableHead>Date</TableHead>
@@ -43,7 +43,7 @@ export function AppointmentTable({
             <TableRow key={a.id}>
               <TableCell>
                 <Link to={`/appointments/${a.id}`} className="whitespace-nowrap font-medium text-primary hover:underline">
-                  {a.id}
+                  {a.patientName}
                 </Link>
               </TableCell>
               <TableCell>

@@ -61,13 +61,20 @@ export function NewPrescriptionPage({ mode = 'create' }: { mode?: 'create' | 'ed
   const [rxError, setRxError] = useState<string | null>(null)
   const [patientId, setPatientId] = useState('')
   const [doctorId, setDoctorId] = useState('')
-  const [visitDate, setVisitDate] = useState('2026-10-01')
+  const [visitDate, setVisitDate] = useState(() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })
   const [complaint, setComplaint] = useState('')
   const [diagnosis, setDiagnosis] = useState('')
   const [notes, setNotes] = useState('')
   const [medicines, setMedicines] = useState<MedicineRow[]>([{ ...EMPTY_MED }])
   const [followUpRequired, setFollowUpRequired] = useState(true)
-  const [followUpDate, setFollowUpDate] = useState('2026-10-15')
+  const [followUpDate, setFollowUpDate] = useState(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 14)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })
   const [followUpInstructions, setFollowUpInstructions] = useState('')
   const [saving, setSaving] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<PrescriptionField, string>>>({})
@@ -291,7 +298,7 @@ export function NewPrescriptionPage({ mode = 'create' }: { mode?: 'create' | 'ed
 
           <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs text-muted-foreground">
-              <p>Doctor signature placeholder — name &amp; registration auto-filled from selected doctor on submit.</p>
+              <p>Doctor name & registration auto-filled from the selected doctor.</p>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" asChild><Link to={isEdit && id ? `/prescriptions/${id}` : '/prescriptions'}>Cancel</Link></Button>
                 <Button type="submit" disabled={saving}>{saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Save Prescription'}</Button>

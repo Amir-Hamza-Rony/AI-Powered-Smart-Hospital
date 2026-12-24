@@ -8,6 +8,7 @@ import type { AISymptomEntry, AISymptomSeverity, AITriageResult, Gender } from '
 import { checkSymptoms, reviewInsight, type BackendTriageResult } from '@/lib/api/ai'
 import { getPatientDetail, listPatientsLookup, type LookupPatient } from '@/lib/api/lookups'
 import { canUseClinicalAI } from '@/lib/api/hooks'
+import { formatDepartmentLabel } from '@/lib/format'
 import { ApiError } from '@/lib/api/client'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -421,7 +422,7 @@ export function SymptomCheckerPage() {
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Triage level</p>
                     <p className="mt-1 text-xl font-bold">{result.level}</p>
                     <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Department recommendation</p>
-                    <p className="mt-1 text-sm font-semibold">{result.department}</p>
+                    <p className="mt-1 text-sm font-semibold">{formatDepartmentLabel(result.department)}</p>
                     <div className="mt-3">
                       <AIConfidenceIndicator value={result.confidence} />
                     </div>

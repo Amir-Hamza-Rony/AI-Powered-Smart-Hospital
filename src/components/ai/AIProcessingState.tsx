@@ -33,7 +33,7 @@ export function AIProcessingState({
       <CardContent className="space-y-4 p-6">
         <div className="flex items-center justify-between gap-2">
           <AIStatusBadge />
-          <span className="text-xs text-muted-foreground">Mock AI · frontend only</span>
+          <span className="text-xs text-muted-foreground">Rule-based engine · local inference</span>
         </div>
         <div className="flex items-center gap-3">
           <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden />

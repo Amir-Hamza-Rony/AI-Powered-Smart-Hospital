@@ -19,9 +19,9 @@ export function StatCard({
           <Icon className="h-5 w-5 text-primary" />
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-xs text-muted-foreground">{label}</span>
+          <span className="block text-xs text-muted-foreground whitespace-nowrap">{label}</span>
           <span className="block text-xl font-bold leading-tight">{value}</span>
-          {hint && <span className="block truncate text-[11px] text-muted-foreground">{hint}</span>}
+          {hint && <span className="block text-[11px] text-muted-foreground whitespace-nowrap">{hint}</span>}
         </span>
       </CardContent>
     </Card>

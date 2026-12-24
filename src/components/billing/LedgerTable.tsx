@@ -9,7 +9,7 @@ export function LedgerTable({ transactions }: { transactions: LedgerTransaction[
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Transaction ID</TableHead>
+            <TableHead>Reference</TableHead>
             <TableHead>Date</TableHead>
             <TableHead>Type</TableHead>
             <TableHead>Reference</TableHead>
@@ -23,7 +23,7 @@ export function LedgerTable({ transactions }: { transactions: LedgerTransaction[
         <TableBody>
           {transactions.map((t) => (
             <TableRow key={t.id}>
-              <TableCell className="whitespace-nowrap font-medium">{t.id}</TableCell>
+              <TableCell className="whitespace-nowrap font-medium">{t.reference}</TableCell>
               <TableCell className="whitespace-nowrap">
                 {t.date}
                 <span className="block text-xs text-muted-foreground">{t.time}</span>

@@ -60,7 +60,7 @@ export function StockAlertsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Pharmacy Stock Alerts"
-        description="Threshold monitoring + purchase requests · live backend"
+        description="Threshold monitoring + purchase requests"
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

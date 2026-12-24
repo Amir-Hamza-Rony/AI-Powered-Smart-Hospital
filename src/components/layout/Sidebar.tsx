@@ -92,11 +92,6 @@ export function SidebarContent({ collapsed, onNavigate }: SidebarProps) {
       {/* Footer: role switcher */}
       <div className="border-t border-sidebar-border p-3">
         <RoleSwitcher compact={collapsed} />
-        {!collapsed && (
-          <p className="mt-2 px-1 text-[11px] leading-snug text-muted-foreground">
-            Prescriptions, lab, pharmacy & billing included.
-          </p>
-        )}
       </div>
     </div>
   )

@@ -190,15 +190,20 @@ class Invoice(models.Model):
 
 
 def generate_invoice_number() -> str:
-    """Unique human-friendly number; uniqueness enforced by DB constraint."""
+    """Unique human-friendly number; uniqueness enforced by DB constraint.
+    Uses the configured invoice prefix from HospitalSettings.
+    """
     import secrets
 
+    from apps.settings.models import HospitalSettings
+
+    prefix = HospitalSettings.get_invoice_prefix()
     year = timezone.localdate().year
     for _ in range(10):
-        candidate = f"INV-{year}-{secrets.randbelow(900000) + 100000}"
+        candidate = f"{prefix}-{year}-{secrets.randbelow(900000) + 100000}"
         if not Invoice.objects.filter(invoice_number=candidate).exists():
             return candidate
-    return f"INV-{year}-{uuid.uuid4().hex[:6].upper()}"
+    return f"{prefix}-{year}-{uuid.uuid4().hex[:6].upper()}"
 
 
 class InvoiceItem(models.Model):
