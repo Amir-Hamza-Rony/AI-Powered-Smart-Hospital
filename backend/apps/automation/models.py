@@ -232,6 +232,7 @@ class QueuePatient(models.Model):
     serial = models.CharField(max_length=30, db_index=True)
     patient_name = models.CharField(max_length=120)
     patient_id = models.CharField(max_length=60, blank=True, default="")
+    appointment_id = models.CharField(max_length=60, blank=True, default="", db_index=True)
     doctor_name = models.CharField(max_length=120, blank=True, default="")
     department = models.CharField(max_length=80, blank=True, default="")
     status = models.CharField(max_length=30, choices=QueueStatus.choices, default=QueueStatus.WAITING)
@@ -277,7 +278,7 @@ class AutomationEvent(models.Model):
 
 
 class HospitalNotification(models.Model):
-    """One in-app notification shown to staff."""
+    """One in-app notification scoped to recipient roles and/or one user."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.CharField(max_length=30, choices=NotificationCategory.choices)
@@ -287,6 +288,17 @@ class HospitalNotification(models.Model):
     read = models.BooleanField(default=False)
     module = models.CharField(max_length=80, blank=True, default="Automation")
     href = models.CharField(max_length=200, blank=True, default="/automation")
+    # Role values (apps.accounts.models.Role) allowed to see this notification.
+    # Empty legacy rows are treated as Super-Admin-only global notices.
+    recipients = models.JSONField(default=list, blank=True)
+    # Optional single-user targeting (e.g. a patient's linked portal account).
+    recipient_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="hospital_notifications",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -44,7 +44,7 @@ export function AIConfidenceIndicator({ value }: { value: number }) {
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">Mock confidence</span>
+        <span className="text-muted-foreground">Rule-based confidence</span>
         <span className="font-semibold">{pct}%</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

@@ -152,8 +152,8 @@ export function AppointmentDetailPage() {
       </Button>
 
       <PageHeader
-        title={appointment.id}
-        description={`${appointment.date} · ${appointment.time} · ${appointment.type}`}
+        title={`${appointment.patientName} — ${appointment.doctorName}`}
+        description={`${appointment.id} · ${appointment.date} · ${appointment.time} · ${appointment.type}`}
         actions={<AppointmentStatusBadge status={appointment.status} />}
       />
 

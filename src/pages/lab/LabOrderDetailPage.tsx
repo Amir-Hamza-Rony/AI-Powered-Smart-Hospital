@@ -145,8 +145,8 @@ export function LabOrderDetailPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={order.id}
-        description={`Ordered ${order.orderedDate} · ${order.priority} priority`}
+        title={`${order.patientName} — ${order.tests[0]?.testName || 'Lab Order'}`}
+        description={`${order.id} · Ordered ${order.orderedDate} · ${order.priority} priority`}
         actions={
           <>
             <Button variant="outline" size="sm" asChild><Link to="/lab"><ArrowLeft className="mr-1 h-4 w-4" /> Back</Link></Button>

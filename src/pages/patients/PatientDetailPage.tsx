@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft, CalendarCheck, FileText, FlaskConical, HeartPulse, Pencil, Phone, Mail,
-  MapPin, Pill, QrCode, Siren, Upload,
+  MapPin, Pill, QrCode, Siren,
 } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 import { useAuth } from '@/context/AuthContext'
@@ -262,9 +262,7 @@ export function PatientDetailPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-base">Documents</CardTitle>
-              <Button size="sm" variant="outline" onClick={() => success('Upload (mock)', 'Document upload is frontend-only in Phase 2.')}>
-                <Upload className="mr-1 h-4 w-4" /> Upload Document
-              </Button>
+
             </CardHeader>
             <CardContent>
               {patient.documents.length === 0 ? (

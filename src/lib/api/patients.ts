@@ -24,6 +24,16 @@ export interface BackendPatient {
   status: 'Active' | 'Inactive' | 'Critical' | 'Recovered'
   created_at: string
   updated_at: string
+  prescriptions?: Array<{
+    id: string
+    date: string
+    doctor: string
+    medicines: string
+    dosage: string
+    status: 'Active' | 'Completed'
+  }>
+  total_visits?: number
+  upcoming_appointments?: number
 }
 
 export interface PatientInput {

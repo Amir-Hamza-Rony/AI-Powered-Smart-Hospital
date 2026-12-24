@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.billing",
     "apps.ai",
     "apps.automation",
+    "apps.settings",
 ]
 
 MIDDLEWARE = [
@@ -131,7 +132,7 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # CORS — explicit origins only, never allow-all ----------------------------
-CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:5173")
 
@@ -202,5 +203,6 @@ SPECTACULAR_SETTINGS = {
         {"name": "payments", "description": "Ledger-grade payment records."},
         {"name": "ledger", "description": "Immutable revenue ledger (read-only)."},
         {"name": "ai", "description": "Clinical & operational intelligence (decision support)."},
+        {"name": "settings", "description": "Hospital configuration (admin only)."},
     ],
 }

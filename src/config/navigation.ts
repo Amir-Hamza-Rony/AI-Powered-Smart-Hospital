@@ -58,7 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: 'Patient Management',
-    items: [{ title: 'Patients', href: '/patients', icon: Users, roles: STAFF }],
+    items: [{ title: 'Patients', href: '/patients', icon: Users, roles: [...STAFF, 'patient'] }],
   },
   {
     label: 'Doctor Management',
@@ -69,12 +69,12 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: 'Appointments',
-    items: [{ title: 'Appointments', href: '/appointments', icon: CalendarDays, roles: STAFF }],
+    items: [{ title: 'Appointments', href: '/appointments', icon: CalendarDays, roles: [...STAFF, 'patient'] }],
   },
   {
     label: 'Prescription & Treatment',
     items: [
-      { title: 'Prescriptions', href: '/prescriptions', icon: FileText, roles: STAFF },
+      { title: 'Prescriptions', href: '/prescriptions', icon: FileText, roles: [...STAFF, 'patient'] },
       { title: 'Follow-ups', href: '/follow-ups', icon: CalendarClock, roles: STAFF },
       { title: 'Medicines', href: '/medicines', icon: BookOpen, roles: STAFF },
     ],
@@ -83,8 +83,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Laboratory',
     items: [
       { title: 'Lab Dashboard', href: '/lab', icon: FlaskConical, roles: STAFF },
-      { title: 'Lab Orders', href: '/lab/orders', icon: ClipboardList, roles: STAFF },
-      { title: 'Lab Tests', href: '/lab/tests', icon: TestTube2, roles: STAFF },
+      { title: 'Lab Orders', href: '/lab/orders', icon: ClipboardList, roles: [...STAFF, 'patient'] },
+      { title: 'Lab Tests', href: '/lab/tests', icon: TestTube2, roles: [...STAFF, 'patient'] },
     ],
   },
   {

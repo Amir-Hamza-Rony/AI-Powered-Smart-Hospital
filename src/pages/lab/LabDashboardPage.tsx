@@ -62,7 +62,7 @@ export function LabDashboardPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Lab Dashboard"
+        title="Lab Orders"
         description="Laboratory orders overview"
         actions={writable ? <Button asChild><Link to="/lab/new"><Plus className="mr-1 h-4 w-4" /> New Lab Order</Link></Button> : undefined}
       />

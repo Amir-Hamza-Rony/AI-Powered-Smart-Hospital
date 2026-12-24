@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Banknote, DoorOpen, Mail, Pencil, Phone, ShieldCheck, Star, Users } from 'lucide-react'
 import { useToast } from '@/context/ToastContext'
 import { useAuth } from '@/context/AuthContext'
+import { formatDepartmentLabel } from '@/lib/format'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -142,7 +143,7 @@ export function DoctorDetailPage() {
               <p className="flex items-center gap-1.5 text-muted-foreground"><DoorOpen className="h-3.5 w-3.5" /> {doctor.room}</p>
               <p className="flex items-center gap-1.5 text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> {doctor.registrationNo}</p>
               <p className="flex items-center gap-1.5 text-muted-foreground"><Banknote className="h-3.5 w-3.5" /> Fee ৳{doctor.consultationFee}</p>
-              <p className="flex items-center gap-1.5 text-muted-foreground"><Users className="h-3.5 w-3.5" /> {doctor.department} department</p>
+              <p className="flex items-center gap-1.5 text-muted-foreground"><Users className="h-3.5 w-3.5" /> {formatDepartmentLabel(doctor.department)} department</p>
             </div>
           </div>
         </CardContent>
@@ -152,7 +153,7 @@ export function DoctorDetailPage() {
         <StatCard icon={Users} label="Patients" value={doctor.patientCount} />
         <StatCard icon={Star} label="Rating" value={doctor.rating} />
         <StatCard icon={Banknote} label="Fee" value={`৳${doctor.consultationFee}`} />
-        <StatCard icon={DoorOpen} label="Duty" value={doctor.room.split(',')[0]} hint={doctor.department} />
+        <StatCard icon={DoorOpen} label="Duty" value={doctor.room.split(',')[0]} hint={formatDepartmentLabel(doctor.department)} />
       </div>
 
       <Tabs defaultValue="overview" className="w-full">
@@ -170,7 +171,7 @@ export function DoctorDetailPage() {
           <Card>
             <CardHeader><CardTitle className="text-base">Duty Information</CardTitle></CardHeader>
             <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
-              <InfoRow label="Department" value={doctor.department} />
+              <InfoRow label="Department" value={formatDepartmentLabel(doctor.department)} />
               <InfoRow label="Room" value={doctor.room} />
               <InfoRow label="Availability status" value={doctor.availability} />
               <InfoRow label="Account status" value={doctor.status} />

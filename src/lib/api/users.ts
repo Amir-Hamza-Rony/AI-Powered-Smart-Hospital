@@ -43,3 +43,21 @@ export function setUserActive(id: string, isActive: boolean) {
     body: { is_active: isActive },
   })
 }
+
+export interface UserCreateInput {
+  first_name: string
+  last_name: string
+  email: string
+  phone?: string
+  password: string
+  role: UserRole
+  is_active?: boolean
+  is_staff?: boolean
+}
+
+export function createUser(input: UserCreateInput) {
+  return apiFetch<BackendUser>('/users/', {
+    method: 'POST',
+    body: input,
+  })
+}

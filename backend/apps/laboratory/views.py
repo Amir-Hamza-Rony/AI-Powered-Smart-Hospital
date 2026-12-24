@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.permissions import IsPathologist, IsStaffUser, IsSuperAdmin
 from apps.audit.utils import log_audit
+from apps.automation.services import notify_lab_report_ready, notify_lab_report_completed
 from apps.patients.scoping import scope_to_patient
 from apps.laboratory.models import (
     LabOrder,
@@ -214,12 +215,30 @@ class LabOrderViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     @extend_schema(summary="Mark a processing lab order ready", request=None)
     @action(detail=True, methods=["post"])
     def ready(self, request, *args, **kwargs):
-        return self._transition(request, LabOrderStatus.READY)
+        lab_order = self.get_object()
+        patient_name = lab_order.patient.name
+        test_names = ", ".join(item.test.name for item in lab_order.items.all())
+        ordered_by = lab_order.doctor.name
+        response = self._transition(request, LabOrderStatus.READY)
+        if response.status_code < 400:
+            notify_lab_report_ready(lab_order, patient_name, test_names, ordered_by)
+        return response
 
     @extend_schema(summary="Cancel a pending/processing lab order", request=None)
     @action(detail=True, methods=["post"])
     def cancel(self, request, *args, **kwargs):
         return self._transition(request, LabOrderStatus.CANCELLED)
+
+    @extend_schema(summary="Mark a ready lab order completed", request=None)
+    @action(detail=True, methods=["post"])
+    def complete(self, request, *args, **kwargs):
+        lab_order = self.get_object()
+        patient_name = lab_order.patient.name
+        test_names = ", ".join(item.test.name for item in lab_order.items.all())
+        response = self._transition(request, LabOrderStatus.COMPLETED)
+        if response.status_code < 400:
+            notify_lab_report_completed(lab_order, patient_name, test_names)
+        return response
 
     @extend_schema(summary="Enter/update test results", request=LabResultUpdateSerializer)
     @action(detail=True, methods=["post"])

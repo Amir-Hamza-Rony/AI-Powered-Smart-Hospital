@@ -264,7 +264,7 @@ export function InvoiceDetailPage() {
                   <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                     <div>
                       <p className="font-medium">
-                        {p.id.slice(0, 8)} · {formatBDT(p.amount)}
+                        {p.patientName} · {formatBDT(p.amount)}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {p.date} · {p.paymentMethod} · {p.reference || 'no reference'}

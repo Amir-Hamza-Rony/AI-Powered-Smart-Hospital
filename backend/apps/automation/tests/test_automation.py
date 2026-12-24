@@ -17,6 +17,7 @@ from rest_framework.test import APITestCase
 
 from apps.accounts.models import Role, User
 from apps.automation import models as m
+from apps.automation.services import create_notification
 
 
 def make_user(email, role, staff=False, superuser=False):
@@ -51,13 +52,16 @@ class AutomationApiTests(APITestCase):
 
     # -- workflows -----------------------------------------------------------
     def test_workflow_list_and_toggle(self):
-        make_workflow("Appointment Reminder")
-        make_workflow("Lab Alert")
+        # Use unique names to avoid collision with seeded workflows
+        make_workflow("Test Appointment Reminder")
+        make_workflow("Test Lab Alert")
         self._auth(self.receptionist)
         resp = self.client.get(reverse("automation-workflows-list"))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(resp.json()["results"]), 2)
-        wf = m.AutomationWorkflowModel.objects.first()
+        # Filter to only the workflows we created
+        results = [w for w in resp.json()["results"] if w["name"].startswith("Test ")]
+        self.assertEqual(len(results), 2)
+        wf = m.AutomationWorkflowModel.objects.filter(name__startswith="Test ").first()
         toggled = self.client.post(
             reverse("automation-workflows-toggle", args=[wf.id]), {}, format="json")
         self.assertEqual(toggled.status_code, status.HTTP_200_OK)
@@ -240,6 +244,26 @@ class AutomationApiTests(APITestCase):
         skipped.refresh_from_db()
         self.assertEqual(skipped.status, m.QueueStatus.SKIPPED)
 
+    def test_queue_actions_accept_serial(self):
+        q = m.QueuePatient.objects.create(
+            serial="S-001", patient_name="Jamal", status=m.QueueStatus.WAITING)
+        self._auth(self.receptionist)
+        called = self.client.post(
+            reverse("automation-queue-call", args=[q.serial]), {}, format="json")
+        self.assertEqual(called.status_code, status.HTTP_200_OK)
+        q.refresh_from_db()
+        self.assertEqual(q.status, m.QueueStatus.CALLED)
+        started = self.client.post(
+            reverse("automation-queue-start-consultation", args=[q.serial]), {}, format="json")
+        self.assertEqual(started.status_code, status.HTTP_200_OK)
+        q.refresh_from_db()
+        self.assertEqual(q.status, m.QueueStatus.IN_CONSULTATION)
+        completed = self.client.post(
+            reverse("automation-queue-complete-consultation", args=[q.serial]), {}, format="json")
+        self.assertEqual(completed.status_code, status.HTTP_200_OK)
+        q.refresh_from_db()
+        self.assertEqual(q.status, m.QueueStatus.COMPLETED)
+
     def test_queue_call_next_and_auto_advance(self):
         m.QueuePatient.objects.create(serial="A-010", patient_name="A", status=m.QueueStatus.WAITING)
         m.QueuePatient.objects.create(serial="A-011", patient_name="B", status=m.QueueStatus.WAITING)
@@ -271,7 +295,8 @@ class AutomationApiTests(APITestCase):
         n = m.HospitalNotification.objects.create(
             category=m.NotificationCategory.SYSTEM, title="Nightly done",
             description="Scheduler completed.", time=timezone.now(),
-            module="Automation", href="/automation")
+            module="Automation", href="/automation",
+            recipients=[Role.RECEPTIONIST])
         self._auth(self.receptionist)
         mr = self.client.post(
             reverse("automation-notifications-mark-read", args=[n.id]), {}, format="json")
@@ -287,6 +312,105 @@ class AutomationApiTests(APITestCase):
             reverse("automation-notifications-delete-notification", args=[n.id]))
         self.assertEqual(deleted.status_code, status.HTTP_200_OK)
         self.assertFalse(m.HospitalNotification.objects.filter(id=n.id).exists())
+
+    def test_notifications_scoped_to_role_and_user(self):
+        pharmacy = create_notification(
+            category=m.NotificationCategory.PHARMACY,
+            title="Near Expiry Alert",
+            description="Paracetamol (MED-1) expires in 5 days.",
+            module="Stock Alerts",
+            href="/automation/stock-alerts",
+            recipients=[Role.PHARMACIST, Role.SUPER_ADMIN],
+        )[0]
+        doctor_note = create_notification(
+            category=m.NotificationCategory.APPOINTMENTS,
+            title="Doctor Queue Note",
+            description="Patient ready for review.",
+            module="Appointments",
+            href="/appointments",
+            recipients=[Role.DOCTOR],
+        )[0]
+        legacy_global = m.HospitalNotification.objects.create(
+            category=m.NotificationCategory.SYSTEM, title="Global maintenance",
+            description="System-wide notice.", time=timezone.now(),
+            module="System", href="/automation")
+
+        self._auth(self.doctor)
+        doctor_titles = {
+            n["title"] for n in self.client.get(
+                reverse("automation-notifications-list")).json()["results"]
+        }
+        self.assertIn(doctor_note.title, doctor_titles)
+        self.assertNotIn(pharmacy.title, doctor_titles)
+        self.assertNotIn(legacy_global.title, doctor_titles)
+
+        self._auth(self.pharmacist)
+        pharmacist_titles = {
+            n["title"] for n in self.client.get(
+                reverse("automation-notifications-list")).json()["results"]
+        }
+        self.assertIn(pharmacy.title, pharmacist_titles)
+        self.assertNotIn(doctor_note.title, pharmacist_titles)
+
+        self._auth(self.admin)
+        admin_titles = {
+            n["title"] for n in self.client.get(
+                reverse("automation-notifications-list")).json()["results"]
+        }
+        self.assertIn(pharmacy.title, admin_titles)
+        self.assertIn(legacy_global.title, admin_titles)
+        self.assertNotIn(doctor_note.title, admin_titles)
+
+    def test_near_expiry_notification_deduplicated(self):
+        before = m.HospitalNotification.objects.filter(
+            title="Near Expiry Alert").count()
+        first = create_notification(
+            category=m.NotificationCategory.PHARMACY,
+            title="Near Expiry Alert",
+            description="Paracetamol (MED-1) expires in 5 days.",
+            module="Stock Alerts",
+            href="/automation/stock-alerts",
+            recipients=[Role.PHARMACIST, Role.SUPER_ADMIN],
+        )
+        second = create_notification(
+            category=m.NotificationCategory.PHARMACY,
+            title="Near Expiry Alert",
+            description="Paracetamol (MED-1) expires in 5 days.",
+            module="Stock Alerts",
+            href="/automation/stock-alerts",
+            recipients=[Role.SUPER_ADMIN, Role.PHARMACIST],
+        )
+        self.assertEqual(len(first), 1)
+        self.assertEqual(second, [])
+        self.assertEqual(
+            m.HospitalNotification.objects.filter(
+                title="Near Expiry Alert").count(), before + 1)
+
+    def test_mark_all_read_scoped_to_recipient(self):
+        visible = create_notification(
+            category=m.NotificationCategory.QUEUE,
+            title="Queue note",
+            description="Reception note.",
+            module="Waiting Queue",
+            href="/automation/queue",
+            recipients=[Role.RECEPTIONIST],
+        )[0]
+        hidden = create_notification(
+            category=m.NotificationCategory.PHARMACY,
+            title="Stock note",
+            description="Pharmacist note.",
+            module="Stock Alerts",
+            href="/automation/stock-alerts",
+            recipients=[Role.PHARMACIST],
+        )[0]
+        self._auth(self.receptionist)
+        resp = self.client.post(
+            reverse("automation-notifications-mark-all-read"), {}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        visible.refresh_from_db()
+        hidden.refresh_from_db()
+        self.assertTrue(visible.read)
+        self.assertFalse(hidden.read)
 
     # -- permissions ---------------------------------------------------------
     def test_unauthenticated_blocked(self):

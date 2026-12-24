@@ -2,6 +2,10 @@
 logs
 *.log
 
+# Environment
+.env
+.env.local
+
 # Backend (Django)
 backend/venv/
 backend/.env

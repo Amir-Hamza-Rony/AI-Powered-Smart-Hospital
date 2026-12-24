@@ -1,12 +1,17 @@
 import { Link } from 'react-router-dom'
-import { Eye, MoreHorizontal, Pencil } from 'lucide-react'
+import { Eye, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import type { InventoryItem } from '@/data/types'
 import { StockStatusBadge } from '@/components/phase3/StatusBadges'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
-export function PharmacyInventoryTable({ items }: { items: InventoryItem[] }) {
+interface PharmacyInventoryTableProps {
+  items: InventoryItem[]
+  onDelete?: (item: InventoryItem) => void
+}
+
+export function PharmacyInventoryTable({ items, onDelete }: PharmacyInventoryTableProps) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <Table>
@@ -33,7 +38,7 @@ export function PharmacyInventoryTable({ items }: { items: InventoryItem[] }) {
               <TableCell className="whitespace-nowrap">{i.genericName}</TableCell>
               <TableCell className="whitespace-nowrap">{i.batchNumber}</TableCell>
               <TableCell>{i.quantity}</TableCell>
-              <TableCell className="whitespace-nowrap">৳{i.unitPrice}</TableCell>
+              <TableCell className="whitespace-nowrap">{i.unitPrice}</TableCell>
               <TableCell className="whitespace-nowrap">{i.expiryDate}</TableCell>
               <TableCell className="max-w-[160px] truncate">{i.supplier}</TableCell>
               <TableCell><StockStatusBadge status={i.stockStatus} /></TableCell>
@@ -49,6 +54,17 @@ export function PharmacyInventoryTable({ items }: { items: InventoryItem[] }) {
                     <DropdownMenuItem asChild className="cursor-pointer">
                       <Link to={`/pharmacy/inventory/${i.id}/edit`}><Pencil className="mr-2 h-4 w-4" /> Edit</Link>
                     </DropdownMenuItem>
+                    {onDelete && (
+                      <DropdownMenuItem
+                        className="cursor-pointer"
+                        onSelect={(e) => {
+                          e.preventDefault()
+                          onDelete(i)
+                        }}
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" /> Delete
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </TableCell>

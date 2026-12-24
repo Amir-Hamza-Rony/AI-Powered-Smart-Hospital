@@ -38,7 +38,7 @@ export function PatientTable({
         <TableHeader>
           <TableRow>
             <TableHead>Patient</TableHead>
-            <TableHead>ID</TableHead>
+            <TableHead>NID</TableHead>
             <TableHead>Age</TableHead>
             <TableHead>Gender</TableHead>
             <TableHead>Blood</TableHead>
@@ -63,7 +63,7 @@ export function PatientTable({
                   </Link>
                 </span>
               </TableCell>
-              <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{p.id}</TableCell>
+              <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{p.nid || '—'}</TableCell>
               <TableCell>{p.age}</TableCell>
               <TableCell>{p.gender}</TableCell>
               <TableCell>

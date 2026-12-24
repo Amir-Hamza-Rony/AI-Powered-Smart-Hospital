@@ -55,27 +55,27 @@ export function LabAlertsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Lab Completion Alerts"
-        description="Doctor & patient notifications for ready reports · simulated locally"
+        description="Doctor & patient notifications for ready reports"
         actions={
           <Button
             onClick={async () => {
               const orderId = await simulateLabCompletion()
               if (orderId) {
-                success('Lab completion simulated', `${orderId} moved Processing → Ready; notifications sent.`)
+                success('Lab order completed', `${orderId} moved Processing → Ready; notifications sent.`)
               } else {
-                error('Nothing to simulate', 'No Processing tests remain.')
+                error('Nothing to complete', 'No Processing tests remain.')
               }
             }}
           >
-            <Zap className="mr-1 h-3.5 w-3.5" /> Simulate Lab Completion
+            <Zap className="mr-1 h-3.5 w-3.5" /> Complete Lab Test
           </Button>
         }
       />
 
       <Card className="border-dashed">
         <CardContent className="p-3 text-xs text-muted-foreground">
-          Live backend — the simulation button moves one Processing test to Ready
-          and fans out doctor + patient notifications through the API.
+          Use the button above to move one Processing test to Ready
+          and fan out doctor + patient notifications through the API.
         </CardContent>
       </Card>
 
@@ -252,7 +252,7 @@ export function LabAlertsPage() {
         <CardContent className="text-sm text-muted-foreground">
           <p>
             Events are fetched from the backend and refreshed every 30s. Use{' '}
-            <strong>Simulate Lab Completion</strong> above to move a Processing test to Ready.
+            <strong>Complete Lab Test</strong> above to move a Processing test to Ready.
           </p>
         </CardContent>
       </Card>

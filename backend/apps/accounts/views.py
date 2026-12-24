@@ -203,6 +203,12 @@ class UserViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         if instance.id == request.user.id and "is_active" in request.data and request.data.get("is_active") in (False, "false", "False", "0", 0):
             return error_response("You cannot deactivate your own account.", status_code=status.HTTP_400_BAD_REQUEST)
+        if (instance.is_superuser or instance.role == Role.SUPER_ADMIN) and not User.objects.filter(
+                Q(is_superuser=True) | Q(role=Role.SUPER_ADMIN)).exclude(pk=instance.pk).exists():
+            demoting = "role" in request.data and request.data.get("role") != Role.SUPER_ADMIN
+            deactivating = "is_active" in request.data and request.data.get("is_active") in (False, "false", "False", "0", 0)
+            if demoting or deactivating:
+                return error_response("Cannot deactivate or demote the last Super Admin.", status_code=status.HTTP_400_BAD_REQUEST)
         partial = kwargs.pop("partial", False)
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
@@ -219,6 +225,11 @@ class UserViewSet(viewsets.ModelViewSet):
             from rest_framework.exceptions import ValidationError
 
             raise ValidationError("You cannot delete your own account.")
+        if (instance.is_superuser or instance.role == Role.SUPER_ADMIN) and not User.objects.filter(
+                Q(is_superuser=True) | Q(role=Role.SUPER_ADMIN)).exclude(pk=instance.pk).exists():
+            from rest_framework.exceptions import ValidationError
+
+            raise ValidationError("Cannot delete the last Super Admin.")
         email = instance.email
         user_id = str(instance.id)
         instance.delete()

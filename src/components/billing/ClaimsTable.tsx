@@ -31,7 +31,7 @@ export function ClaimsTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Claim ID</TableHead>
+            <TableHead>Policy</TableHead>
             <TableHead>Patient</TableHead>
             <TableHead>Provider</TableHead>
             <TableHead>Invoice #</TableHead>
@@ -51,12 +51,12 @@ export function ClaimsTable({
             const isPayable = c.status === 'Approved' || c.status === 'Partially Approved'
             return (
               <TableRow key={c.id}>
-                <TableCell className="whitespace-nowrap font-medium">{c.id}</TableCell>
+                <TableCell className="whitespace-nowrap font-medium">{c.policyNumber}</TableCell>
                 <TableCell className="whitespace-nowrap">{c.patientName}</TableCell>
                 <TableCell className="whitespace-nowrap">{c.provider}</TableCell>
                 <TableCell>
                   <Link to={`/billing/invoices/${c.invoiceId}`} className="whitespace-nowrap font-medium text-primary hover:underline">
-                    {c.invoiceId}
+                    —
                   </Link>
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-right font-medium">{formatBDT(c.claimAmount)}</TableCell>

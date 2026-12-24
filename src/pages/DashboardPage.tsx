@@ -22,7 +22,6 @@ import {
 } from 'lucide-react'
 import { useEffectiveRole } from '@/context/AuthContext'
 import { PatientDashboard } from '@/pages/PatientDashboard'
-import { useTheme } from '@/context/ThemeContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,6 +38,7 @@ import { listMedicines } from '@/lib/api/pharmacy'
 import { listInvoices, listPayments } from '@/lib/api/billing'
 import { type Page } from '@/lib/api/common'
 import { useAutomationStore } from '@/store/AutomationStore'
+import { getCurrentQueuePatient, getWaitingQueuePatients } from '@/lib/queue'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -82,7 +82,6 @@ export function DashboardPage() {
 
 function StaffDashboard() {
   const { role, roleMeta } = useEffectiveRole()
-  const { mode, resolved } = useTheme()
   const canSeeBilling = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist'].includes(role)
   const canSeeAI = ['admin', 'doctor', 'nurse', 'receptionist'].includes(role)
 
@@ -260,12 +259,15 @@ function StaffDashboard() {
 
   const aiPendingReviews = aiInsights.filter((i) => i.review_status === 'Pending Review').length
 
-  const { reminders, labAlerts, stockAlerts, queue, events } = useAutomationStore()
+  const { reminders, labAlerts, stockAlerts, queue, events, refresh } = useAutomationStore()
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
   const upcomingReminders = reminders.filter((r) => r.status === 'Scheduled' || r.status === 'Pending').length
   const criticalStock = stockAlerts.filter((s) => !s.resolved && s.status === 'Critical').length
   const readyLabAlerts = labAlerts.filter((l) => l.status === 'Ready')
-  const waitingQueue = queue.filter((q) => q.status === 'Waiting')
-  const currentSerial = [...queue].reverse().find((q) => q.status === 'Called')?.serial ?? '—'
+  const waitingQueue = getWaitingQueuePatients(queue)
+  const currentSerial = getCurrentQueuePatient(queue)?.serial ?? '—'
   const recentAutomationEvents = events.slice(0, 3)
 
   return (
@@ -274,10 +276,7 @@ function StaffDashboard() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Dashboard</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Hospital overview — viewing as <strong>{roleMeta.label}</strong> · theme{' '}
-            <strong>
-              {mode} ({resolved})
-            </strong>
+            Hospital overview — viewing as <strong>{roleMeta.label}</strong>
           </p>
         </div>
       </div>
@@ -289,19 +288,19 @@ function StaffDashboard() {
           <StatCard
             icon={Users}
             label="Total Patients"
-            value={loading || !patients ? '…' : patients.total}
+            value={patients ? patients.total : 0}
             hint={patients ? `${patients.active} active` : 'unavailable'}
           />
           <StatCard
             icon={AlertTriangle}
             label="Critical Patients"
-            value={loading || !patients ? '…' : patients.critical}
+            value={patients ? patients.critical : 0}
             hint="Requires immediate attention"
           />
           <StatCard
             icon={CheckCircle2}
             label="Active Patients"
-            value={loading || !patients ? '…' : patients.active}
+            value={patients ? patients.active : 0}
             hint="Currently under care"
           />
         </div>
@@ -314,25 +313,25 @@ function StaffDashboard() {
           <StatCard
             icon={CalendarCheck}
             label="Today's Appointments"
-            value={loading || !appointments ? '…' : appointments.today}
+            value={appointments ? appointments.today : 0}
             hint={appointments ? todayStr() : 'unavailable'}
           />
           <StatCard
             icon={Hourglass}
             label="Pending"
-            value={loading || !appointments ? '…' : appointments.pending}
+            value={appointments ? appointments.pending : 0}
             hint="Awaiting confirmation"
           />
           <StatCard
             icon={CheckCircle2}
             label="Completed"
-            value={loading || !appointments ? '…' : appointments.completed}
+            value={appointments ? appointments.completed : 0}
             hint="Finished visits"
           />
           <StatCard
             icon={XCircle}
             label="Cancelled"
-            value={loading || !appointments ? '…' : appointments.cancelled}
+            value={appointments ? appointments.cancelled : 0}
             hint="Terminal state"
           />
         </div>
@@ -346,7 +345,7 @@ function StaffDashboard() {
             <StatCard
               icon={FileText}
               label="Active Prescriptions"
-              value={loading || !prescriptions ? '…' : prescriptions.active}
+              value={prescriptions ? prescriptions.active : 0}
               hint="Currently active"
             />
           </Link>
@@ -354,7 +353,7 @@ function StaffDashboard() {
             <StatCard
               icon={FlaskConical}
               label="Pending Lab Orders"
-              value={loading || !lab ? '…' : lab.pending}
+              value={lab ? lab.pending : 0}
               hint={lab ? `${lab.ready} ready` : 'unavailable'}
             />
           </Link>
@@ -362,7 +361,7 @@ function StaffDashboard() {
             <StatCard
               icon={FlaskConical}
               label="Ready Reports"
-              value={loading || !lab ? '…' : lab.ready}
+              value={lab ? lab.ready : 0}
               hint="Awaiting delivery"
             />
           </Link>
@@ -370,7 +369,7 @@ function StaffDashboard() {
             <StatCard
               icon={Package}
               label="Low Stock"
-              value={loading || !pharmacy ? '…' : pharmacy.lowStock}
+              value={pharmacy ? pharmacy.lowStock : 0}
               hint="Reorder soon"
             />
           </Link>
@@ -378,7 +377,7 @@ function StaffDashboard() {
             <StatCard
               icon={BellRing}
               label="Near Expiry"
-              value={loading || !pharmacy ? '…' : pharmacy.nearExpiry}
+              value={pharmacy ? pharmacy.nearExpiry : 0}
               hint="Check batches"
             />
           </Link>
@@ -399,7 +398,7 @@ function StaffDashboard() {
             <StatCard
               icon={Banknote}
               label="Today's Revenue"
-              value={loading || !billing ? '…' : formatBDT(billing.todaysRevenue)}
+              value={billing ? formatBDT(billing.todaysRevenue) : formatBDT(0)}
               hint={todayStr()}
             />
           </Link>
@@ -407,7 +406,7 @@ function StaffDashboard() {
             <StatCard
               icon={Hourglass}
               label="Pending Payments"
-              value={loading || !billing ? '…' : formatBDT(billing.pendingPayments)}
+              value={billing ? formatBDT(billing.pendingPayments) : formatBDT(0)}
               hint="Awaiting collection"
             />
           </Link>
@@ -415,7 +414,7 @@ function StaffDashboard() {
             <StatCard
               icon={Wallet}
               label="Outstanding Dues"
-              value={loading || !billing ? '…' : formatBDT(billing.outstandingDues)}
+              value={billing ? formatBDT(billing.outstandingDues) : formatBDT(0)}
               hint="Across open invoices"
             />
           </Link>
@@ -466,10 +465,10 @@ function StaffDashboard() {
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Link to="/ai/symptom-checker"><StatCard icon={AlertTriangle} label="High-Risk Cases" value={aiLoading ? '…' : aiHighRisk} hint="High no-show risk" /></Link>
-          <Link to="/ai/prescription-advisory"><StatCard icon={FileText} label="Prescription Reviews" value={aiLoading ? '…' : aiPendingReviews} hint="Pending sign-off (recent)" /></Link>
-          <Link to="/ai/no-show-prediction"><StatCard icon={UserX} label="High-Risk Appointments" value={aiLoading ? '…' : aiAtRiskAppointments} hint="Medium + high risk" /></Link>
-          <Link to="/ai/activity"><StatCard icon={Sparkles} label="AI Queries" value={aiLoading ? '…' : aiInsightTotal} hint="Persisted insights" /></Link>
+          <Link to="/ai/symptom-checker"><StatCard icon={AlertTriangle} label="High-Risk Cases" value={aiHighRisk} hint="High no-show risk" /></Link>
+          <Link to="/ai/prescription-advisory"><StatCard icon={FileText} label="Prescription Reviews" value={aiPendingReviews} hint="Pending sign-off (recent)" /></Link>
+          <Link to="/ai/no-show-prediction"><StatCard icon={UserX} label="High-Risk Appointments" value={aiAtRiskAppointments} hint="Medium + high risk" /></Link>
+          <Link to="/ai/activity"><StatCard icon={Sparkles} label="AI Queries" value={aiInsightTotal} hint="Persisted insights" /></Link>
         </div>
         <Card className="mt-3">
           <CardHeader className="flex flex-row items-center justify-between">
@@ -565,19 +564,25 @@ function StaffDashboard() {
               </Button>
             </CardHeader>
             <CardContent>
-              <ul className="divide-y divide-border">
-                {recentAutomationEvents.map((e) => (
-                  <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                    <div className="min-w-0">
-                      <p className="font-medium">{e.eventType}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {e.workflow} · {e.triggeredAt}
-                      </p>
-                    </div>
-                    <Badge>{e.status}</Badge>
-                  </li>
-                ))}
-              </ul>
+              {recentAutomationEvents.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  No automation events yet — they appear when workflows run.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {recentAutomationEvents.map((e) => (
+                    <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <div className="min-w-0">
+                        <p className="font-medium">{e.eventType}</p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {e.workflow} · {e.triggeredAt}
+                        </p>
+                      </div>
+                      <Badge>{e.status}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -618,8 +623,6 @@ function StaffDashboard() {
           <CardContent>
             {loading ? (
               <p className="py-4 text-center text-sm text-muted-foreground">Loading schedule…</p>
-            ) : !appointments ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">Schedule unavailable.</p>
             ) : todaysAppointments.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">No appointments scheduled for today.</p>
             ) : (

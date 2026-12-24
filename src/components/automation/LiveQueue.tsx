@@ -4,15 +4,18 @@ import { QueuePriorityBadge, QueueStatusBadge } from '@/components/automation/Au
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { formatDepartmentLabel } from '@/lib/format'
 
 export function QueueHero({
   current,
   nowServing,
   next,
+  waitingCount = 0,
 }: {
   current: QueuePatient | undefined
   nowServing: QueuePatient | undefined
   next: QueuePatient | undefined
+  waitingCount?: number
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-3">
@@ -20,7 +23,13 @@ export function QueueHero({
         <CardContent className="p-5 text-center">
           <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">Current Serial</p>
           <p className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">{current?.serial ?? '—'}</p>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{current ? `${current.patientName} · ${current.department}` : 'Queue is empty'}</p>
+          <p className="mt-1 truncate text-sm text-muted-foreground">
+            {current
+              ? `${current.patientName} · ${formatDepartmentLabel(current.department)}`
+              : waitingCount > 0
+                ? 'No patient called yet'
+                : 'Queue is empty'}
+          </p>
         </CardContent>
       </Card>
       <Card>
@@ -34,7 +43,7 @@ export function QueueHero({
         <CardContent className="p-5 text-center">
           <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">Next</p>
           <p className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">{next?.serial ?? '—'}</p>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{next ? `${next.patientName} · ${next.department}` : 'Nobody waiting'}</p>
+          <p className="mt-1 truncate text-sm text-muted-foreground">{next ? `${next.patientName} · ${formatDepartmentLabel(next.department)}` : 'Nobody waiting'}</p>
         </CardContent>
       </Card>
     </div>
@@ -76,7 +85,7 @@ export function QueueTable({
               <TableCell className="font-bold whitespace-nowrap">{q.serial}</TableCell>
               <TableCell className="whitespace-nowrap">{q.patientName}</TableCell>
               <TableCell className="whitespace-nowrap">{q.doctorName}</TableCell>
-              <TableCell className="whitespace-nowrap">{q.department}</TableCell>
+              <TableCell className="whitespace-nowrap">{formatDepartmentLabel(q.department)}</TableCell>
               <TableCell>
                 <QueueStatusBadge status={q.status} />
               </TableCell>

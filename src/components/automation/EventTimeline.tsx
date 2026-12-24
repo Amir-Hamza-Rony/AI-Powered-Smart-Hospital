@@ -28,7 +28,7 @@ export function EventTimeline({ events }: { events: AutomationEvent[] }) {
               </div>
               <p className="mt-0.5 text-sm text-muted-foreground">{e.description}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {e.id} · {e.workflow} · {e.triggeredAt} · {e.triggeredBy}
+                {e.workflow} · {e.triggeredAt} · {e.triggeredBy}
               </p>
             </li>
           ))}

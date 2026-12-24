@@ -3,12 +3,13 @@
  * "Continue with demo access" preserves the existing mock-data experience.
  */
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Activity, LogIn } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { ApiError } from '@/lib/api/client'
+import { formatRoleLabel } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -86,13 +87,14 @@ export function LoginPage() {
           <CardDescription>Sign in to access the hospital workspace</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="login-email">Email</Label>
               <Input
                 id="login-email"
+                name="hospital-staff-email"
                 type="email"
-                autoComplete="email"
+                autoComplete="off"
                 placeholder="you@hospital.local"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -102,11 +104,13 @@ export function LoginPage() {
               <Label htmlFor="login-password">Password</Label>
               <Input
                 id="login-password"
-                type="password"
-                autoComplete="current-password"
+                name="hospital-staff-passcode"
+                type="text"
+                autoComplete="off"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
               />
             </div>
             {formError && (
@@ -136,11 +140,11 @@ export function LoginPage() {
           </div>
 
           <div className="mt-4 rounded-md bg-muted p-3 text-xs text-muted-foreground">
-            <p className="font-semibold text-foreground">Development accounts (seeded, dev only)</p>
+            <p className="font-semibold text-foreground">Development accounts</p>
             <ul className="mt-1 space-y-0.5">
               {DEMO_ACCOUNTS.map((a) => (
                 <li key={a.email}>
-                  {a.role} — {a.email}
+                  {formatRoleLabel(a.role)} — {a.email}
                 </li>
               ))}
             </ul>
